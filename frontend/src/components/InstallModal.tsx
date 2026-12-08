@@ -21,7 +21,7 @@ import {
   ExternalLink,
   Terminal,
 } from 'lucide-react';
-import { ServiceBlueprint, InstalledServiceInstance } from '../types';
+import { ServiceBlueprint, InstalledServiceInstance, ProjectItem } from '../types';
 import { INSTALL_MODAL_STRINGS, COMMON_STRINGS } from '../constants/strings';
 import { FEATURE_FLAGS } from '../constants/featureFlags';
 import { DeployingCube3D } from './DeployingCube3D';
@@ -30,12 +30,19 @@ interface InstallModalProps {
   blueprint: ServiceBlueprint | null;
   isOpen: boolean;
   isInstalling?: boolean;
+  projects?: ProjectItem[];
+  defaultProjectId?: string | null;
+  onCreateProject?: (dto: { name: string }) => Promise<ProjectItem>;
   onClose: () => void;
   onDeploy: (options: {
     blueprintId: string;
     customName?: string;
     customEnginePort?: number;
     customUiPort?: number;
+    customPorts?: Array<{ containerPort: number; hostPort: number; name?: string; isUi?: boolean; protocol?: 'tcp' | 'udp' }>;
+    projectName?: string;
+    projectId?: string;
+    workspaceId?: string;
   }) => Promise<InstalledServiceInstance | null>;
   onViewCredentials?: (instance: InstalledServiceInstance) => void;
   onOpenTerminalLogs?: (instance: InstalledServiceInstance) => void;
@@ -50,7 +57,7 @@ const getBlueprintTheme = (blueprintId: string) => {
     return { color: '#f43f5e', icon: <Zap className="w-5 h-5 text-rose-400" /> };
   }
   if (blueprintId.includes('kafka') || blueprintId.includes('rabbit')) {
-    return { color: '#0ea5e9', icon: <Layers className="w-5 h-5 text-sky-400" /> };
+    return { color: '#059669', icon: <Layers className="w-5 h-5 text-emerald-400" /> };
   }
   if (blueprintId.includes('keycloak')) {
     return { color: '#f59e0b', icon: <Key className="w-5 h-5 text-amber-400" /> };
@@ -58,12 +65,15 @@ const getBlueprintTheme = (blueprintId: string) => {
   if (blueprintId.includes('clickhouse')) {
     return { color: '#06b6d4', icon: <Database className="w-5 h-5 text-cyan-400" /> };
   }
-  return { color: '#38bdf8', icon: <Box className="w-5 h-5 text-cyan-400" /> };
+  return { color: '#00e599', icon: <Box className="w-5 h-5 text-cyan-400" /> };
 };
 
 export const InstallModal: React.FC<InstallModalProps> = ({
   blueprint,
   isOpen,
+  projects = [],
+  defaultProjectId,
+  onCreateProject,
   onClose,
   onDeploy,
   onViewCredentials,
@@ -74,6 +84,10 @@ export const InstallModal: React.FC<InstallModalProps> = ({
   const [customName, setCustomName] = useState('');
   const [customEnginePort, setCustomEnginePort] = useState<string>('');
   const [customUiPort, setCustomUiPort] = useState<string>('');
+  const [selectedProjectId, setSelectedProjectId] = useState<string>('');
+  const [newQuickProjectName, setNewQuickProjectName] = useState<string>('');
+  const [isCreatingQuickProject, setIsCreatingQuickProject] = useState<boolean>(false);
+  const [additionalPortOverrides, setAdditionalPortOverrides] = useState<Record<number, string>>({});
 
   // Deployment state
   const [isDeploying, setIsDeploying] = useState(false);
@@ -82,6 +96,7 @@ export const InstallModal: React.FC<InstallModalProps> = ({
   const [selectedBlockIndex, setSelectedBlockIndex] = useState(0);
   const [deployedInstance, setDeployedInstance] = useState<InstalledServiceInstance | null>(null);
   const [deployError, setDeployError] = useState<string | null>(null);
+  const lastDeployOptionsRef = useRef<Parameters<typeof startDeploymentFlow>[0] | null>(null);
   const [pullProgress, setPullProgress] = useState<{
     image: string;
     percent: number;
@@ -151,11 +166,22 @@ export const InstallModal: React.FC<InstallModalProps> = ({
     }
   }, [liveLogs, showLiveLogs]);
 
+  // Reset modal form and deployment progress ONLY when modal opens or switches blueprint.
+  // Never depend on `projects` or `defaultProjectId` directly, because background polling and
+  // post-deploy project updates replace array/id references and would wipe deployment state.
   useEffect(() => {
-    if (blueprint) {
+    if (isOpen && blueprint) {
       setCustomName('');
       setCustomEnginePort('');
       setCustomUiPort('');
+      setAdditionalPortOverrides({});
+      setNewQuickProjectName('');
+      setIsCreatingQuickProject(false);
+      const initialProjId =
+        (defaultProjectId && projects.some((p) => p.id === defaultProjectId) ? defaultProjectId : '') ||
+        projects[0]?.id ||
+        '';
+      setSelectedProjectId(initialProjId);
       setIsDeploying(false);
       setStep(1);
       setProgress(0);
@@ -165,8 +191,23 @@ export const InstallModal: React.FC<InstallModalProps> = ({
       setPullProgress(null);
       setShowLiveLogs(false);
       setLiveLogs('');
+      lastDeployOptionsRef.current = null;
     }
-  }, [blueprint, isOpen]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blueprint?.id, isOpen]);
+
+  // Populate initial project selection asynchronously if projects arrive after modal opens
+  useEffect(() => {
+    if (isOpen && !isDeploying && !selectedProjectId && projects.length > 0) {
+      const initialProjId =
+        (defaultProjectId && projects.some((p) => p.id === defaultProjectId) ? defaultProjectId : '') ||
+        projects[0]?.id ||
+        '';
+      if (initialProjId) {
+        setSelectedProjectId(initialProjId);
+      }
+    }
+  }, [isOpen, isDeploying, selectedProjectId, projects, defaultProjectId]);
 
   if (!isOpen || !blueprint) return null;
 
@@ -183,7 +224,7 @@ export const InstallModal: React.FC<InstallModalProps> = ({
       title: INSTALL_MODAL_STRINGS.block1Title,
       spec: INSTALL_MODAL_STRINGS.block1Spec,
       desc: INSTALL_MODAL_STRINGS.step1Desc,
-      icon: <Network className="w-4 h-4 text-sky-400" />,
+      icon: <Network className="w-4 h-4 text-emerald-400" />,
     },
     {
       id: 2,
@@ -226,7 +267,12 @@ export const InstallModal: React.FC<InstallModalProps> = ({
     customName?: string;
     customEnginePort?: number;
     customUiPort?: number;
+    customPorts?: Array<{ containerPort: number; hostPort: number; name?: string; isUi?: boolean; protocol?: 'tcp' | 'udp' }>;
+    projectName?: string;
+    projectId?: string;
+    workspaceId?: string;
   }) => {
+    lastDeployOptionsRef.current = options;
     setIsDeploying(true);
     setDeployError(null);
     setStep(1);
@@ -304,6 +350,11 @@ export const InstallModal: React.FC<InstallModalProps> = ({
       return;
     }
 
+    if (!instanceResult) {
+      setDeployError('Deployment did not return an active container instance. Check Docker Desktop and retry.');
+      return;
+    }
+
     // Block Stack Complete
     await new Promise((r) => setTimeout(r, 450));
     setStep(6);
@@ -311,19 +362,87 @@ export const InstallModal: React.FC<InstallModalProps> = ({
     setDeployedInstance(instanceResult);
   };
 
+  const resolveTargetProject = (): { projectId: string; projectName: string } => {
+    const matched = projects.find((p) => p.id === selectedProjectId);
+    if (matched) return { projectId: matched.id, projectName: matched.name };
+    const fallbackName = newQuickProjectName.trim() || 'project1';
+    const fallbackId =
+      fallbackName
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]/g, '-')
+        .replace(/-+/g, '-')
+        .replace(/^-|-$/g, '') || 'project1';
+    return { projectId: fallbackId, projectName: fallbackName };
+  };
+
+  const handleCreateQuickProject = async () => {
+    if (!newQuickProjectName.trim() || !onCreateProject) return;
+    try {
+      const created = await onCreateProject({ name: newQuickProjectName.trim() });
+      setSelectedProjectId(created.id);
+      setNewQuickProjectName('');
+      setIsCreatingQuickProject(false);
+    } catch (err: any) {
+      setDeployError(err.message || 'Failed to create project');
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const customPorts: Array<{ containerPort: number; hostPort: number; name?: string; isUi?: boolean; protocol?: 'tcp' | 'udp' }> = [];
+
+    if (customEnginePort) {
+      customPorts.push({
+        containerPort: blueprint.engine.internalPort || blueprint.engine.defaultPort,
+        hostPort: parseInt(customEnginePort, 10),
+        name: 'Primary Service',
+        protocol: 'tcp',
+      });
+    }
+
+    for (const [cPortStr, hPortStr] of Object.entries(additionalPortOverrides)) {
+      if (hPortStr && hPortStr.trim()) {
+        const cPort = parseInt(cPortStr, 10);
+        const extraMatch = blueprint.engine.additionalPorts?.find((p) => p.containerPort === cPort);
+        customPorts.push({
+          containerPort: cPort,
+          hostPort: parseInt(hPortStr, 10),
+          name: extraMatch?.name || `Port ${cPort}`,
+          isUi: extraMatch?.isUi,
+          protocol: extraMatch?.protocol || 'tcp',
+        });
+      }
+    }
+
+    if (customUiPort && blueprint.companionUi) {
+      customPorts.push({
+        containerPort: blueprint.companionUi.internalPort || blueprint.companionUi.defaultPort,
+        hostPort: parseInt(customUiPort, 10),
+        name: blueprint.companionUi.name || 'Admin Console',
+        isUi: true,
+        protocol: 'tcp',
+      });
+    }
+
+    const { projectId, projectName } = resolveTargetProject();
+
     startDeploymentFlow({
       blueprintId: blueprint.id,
       customName: customName.trim() || undefined,
       customEnginePort: customEnginePort ? parseInt(customEnginePort, 10) : undefined,
       customUiPort: customUiPort ? parseInt(customUiPort, 10) : undefined,
+      customPorts: customPorts.length > 0 ? customPorts : undefined,
+      projectName,
+      projectId,
     });
   };
 
   const handleQuickDeploy = () => {
+    const { projectId, projectName } = resolveTargetProject();
     startDeploymentFlow({
       blueprintId: blueprint.id,
+      projectName,
+      projectId,
     });
   };
 
@@ -357,9 +476,9 @@ export const InstallModal: React.FC<InstallModalProps> = ({
                 </h3>
                 {isDeploying && (
                   <span
-                    className={`text-[10px] font-mono px-2 py-0.5 rounded font-medium border ${isCompleted
+                    className={`text-xs font-mono px-2 py-0.5 rounded font-medium border ${isCompleted
                         ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'
-                        : 'bg-sky-500/10 text-sky-400 border-sky-500/25'
+                        : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'
                       }`}
                   >
                     {isCompleted
@@ -412,7 +531,7 @@ export const InstallModal: React.FC<InstallModalProps> = ({
                   <div className="flex items-center justify-between">
                     <div className="flex items-center space-x-3.5">
                       <div
-                        className={`w-10 h-10 rounded-lg flex items-center justify-center border shadow-sm transition-all ${!isCompleted ? 'relative ring-1 ring-sky-500/30' : ''
+                        className={`w-10 h-10 rounded-lg flex items-center justify-center border shadow-sm transition-all ${!isCompleted ? 'relative ring-1 ring-emerald-500/30' : ''
                           }`}
                         style={{
                           backgroundColor: `${theme.color}15`,
@@ -422,8 +541,8 @@ export const InstallModal: React.FC<InstallModalProps> = ({
                       >
                         {!isCompleted && (
                           <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
-                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sky-400 opacity-75"></span>
-                            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-sky-500"></span>
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
                           </span>
                         )}
                         {theme.icon}
@@ -434,13 +553,13 @@ export const InstallModal: React.FC<InstallModalProps> = ({
                             {customName || blueprint.name}
                           </h3>
                           <span
-                            className={`text-[10px] font-mono px-2 py-0.5 rounded font-semibold border flex items-center gap-1.5 ${isCompleted
+                            className={`text-xs font-mono px-2 py-0.5 rounded font-semibold border flex items-center gap-1.5 ${isCompleted
                                 ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                                : 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                                : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
                               }`}
                           >
                             {!isCompleted && (
-                              <Loader2 className="w-2.5 h-2.5 animate-spin text-sky-400 shrink-0" />
+                              <Loader2 className="w-2.5 h-2.5 animate-spin text-emerald-400 shrink-0" />
                             )}
                             <span>
                               {isCompleted
@@ -449,7 +568,7 @@ export const InstallModal: React.FC<InstallModalProps> = ({
                             </span>
                           </span>
                         </div>
-                        <div className="flex items-center space-x-3 text-[11px] text-slate-400 font-mono mt-0.5">
+                        <div className="flex items-center space-x-3 text-xs text-slate-400 font-mono mt-0.5">
                           <span>{INSTALL_MODAL_STRINGS.portAssignedLabel} 127.0.0.1:{targetPort}</span>
                           {targetUiPort && (
                             <span>• {INSTALL_MODAL_STRINGS.uiPortAssignedLabel} :{targetUiPort}</span>
@@ -461,13 +580,13 @@ export const InstallModal: React.FC<InstallModalProps> = ({
                     <div className="text-right">
                       <div className="flex items-center justify-end gap-1.5">
                         {!isCompleted && (
-                          <span className="inline-block w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse" />
+                          <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                         )}
                         <span className="text-base font-bold font-mono text-white">
                           {Math.round(progress)}%
                         </span>
                       </div>
-                      <span className="block text-[10px] text-slate-400 font-mono">
+                      <span className="block text-xs text-slate-400 font-mono">
                         {isCompleted
                           ? INSTALL_MODAL_STRINGS.enclaveReadyBadge
                           : INSTALL_MODAL_STRINGS.stepCount(Math.min(5, step), 5)}
@@ -485,14 +604,16 @@ export const InstallModal: React.FC<InstallModalProps> = ({
                     <span>{deployError}</span>
                   </div>
                   <button
-                    onClick={() =>
-                      startDeploymentFlow({
+                    onClick={() => {
+                      const retryOpts = lastDeployOptionsRef.current || {
                         blueprintId: blueprint.id,
                         customName: customName.trim() || undefined,
                         customEnginePort: customEnginePort ? parseInt(customEnginePort, 10) : undefined,
                         customUiPort: customUiPort ? parseInt(customUiPort, 10) : undefined,
-                      })
-                    }
+                        ...resolveTargetProject(),
+                      };
+                      startDeploymentFlow(retryOpts);
+                    }}
                     className="px-3 py-1.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 rounded-lg text-xs font-semibold transition-colors shrink-0 ml-3"
                   >
                     {INSTALL_MODAL_STRINGS.retryButton}
@@ -505,9 +626,9 @@ export const InstallModal: React.FC<InstallModalProps> = ({
                 <div className="flex items-center justify-between text-xs">
                   <div className="flex items-center gap-2">
                     {!isCompleted && (
-                      <Loader2 className="w-3 h-3 text-sky-400 animate-spin shrink-0" />
+                      <Loader2 className="w-3 h-3 text-emerald-400 animate-spin shrink-0" />
                     )}
-                    <span className="text-slate-400 font-mono text-[11px]">
+                    <span className="text-slate-400 font-mono text-xs">
                       {INSTALL_MODAL_STRINGS.blocksAssembledCount(Math.min(5, step), 5)}
                     </span>
                   </div>
@@ -532,25 +653,25 @@ export const InstallModal: React.FC<InstallModalProps> = ({
 
               {/* Image Pull Live Streaming Bar */}
               {step === 5 && !isCompleted && pullProgress && pullProgress.active && (
-                <div className="p-3.5 rounded-xl bg-sky-500/[0.06] border border-sky-500/20 space-y-2 animate-in fade-in duration-200">
+                <div className="p-3.5 rounded-xl bg-emerald-500/[0.06] border border-emerald-500/20 space-y-2 animate-in fade-in duration-200">
                   <div className="flex items-center justify-between text-xs">
                     <div className="flex items-center space-x-2">
-                      <Loader2 className="w-3.5 h-3.5 text-sky-400 animate-spin shrink-0" />
-                      <span className="font-semibold text-white font-mono text-[11px]">
+                      <Loader2 className="w-3.5 h-3.5 text-emerald-400 animate-spin shrink-0" />
+                      <span className="font-semibold text-white font-mono text-xs">
                         {INSTALL_MODAL_STRINGS.pullProgressTitle}
                       </span>
                     </div>
-                    <span className="font-mono text-sky-300 text-[11px] font-semibold">
+                    <span className="font-mono text-emerald-300 text-xs font-semibold">
                       {pullProgress.percent}%
                     </span>
                   </div>
                   <div className="h-1.5 w-full bg-white/[0.08] rounded-full overflow-hidden relative">
                     <div
-                      className="h-full rounded-full bg-sky-400 transition-all duration-300 ease-out"
+                      className="h-full rounded-full bg-emerald-400 transition-all duration-300 ease-out"
                       style={{ width: `${Math.max(2, pullProgress.percent)}%` }}
                     />
                   </div>
-                  <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
+                  <div className="flex items-center justify-between text-xs font-mono text-slate-400">
                     <span className="truncate max-w-[320px]">
                       {pullProgress.status || INSTALL_MODAL_STRINGS.pullProgressSubtext}
                     </span>
@@ -572,23 +693,23 @@ export const InstallModal: React.FC<InstallModalProps> = ({
                       type="button"
                       onClick={() => setSelectedBlockIndex(idx)}
                       className={`p-2 rounded-lg border text-left flex flex-col justify-between transition-all ${isSelected
-                          ? 'bg-sky-500/15 border-sky-500/40 text-white shadow-sm'
+                          ? 'bg-emerald-500/15 border-emerald-500/40 text-white shadow-sm'
                           : isAssembled
                             ? 'bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.08] text-slate-300'
                             : 'bg-white/[0.01] border-white/[0.04] text-slate-600 opacity-60'
                         }`}
                     >
                       <div className="flex items-center justify-between w-full mb-1">
-                        <span className="text-[10px] font-mono font-semibold">
+                        <span className="text-xs font-mono font-semibold">
                           #{blk.id}
                         </span>
                         {isCompleted || step > blk.id ? (
                           <Check className="w-3 h-3 text-emerald-400" />
                         ) : isCurrentAssembling ? (
-                          <Loader2 className="w-3 h-3 text-sky-400 animate-spin" />
+                          <Loader2 className="w-3 h-3 text-emerald-400 animate-spin" />
                         ) : null}
                       </div>
-                      <span className="text-[10px] font-medium truncate block">
+                      <span className="text-xs font-medium truncate block">
                         {blk.title}
                       </span>
                     </button>
@@ -605,14 +726,14 @@ export const InstallModal: React.FC<InstallModalProps> = ({
                       {activeBlockData.title}
                     </span>
                   </div>
-                  <span className="text-[11px] font-mono text-sky-400 font-medium flex items-center gap-1.5">
+                  <span className="text-xs font-mono text-emerald-400 font-medium flex items-center gap-1.5">
                     {!isCompleted && step === activeBlockData.id && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-sky-400 animate-ping inline-block" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping inline-block" />
                     )}
                     <span>{activeBlockData.spec}</span>
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-400 leading-relaxed font-normal">
+                <p className="text-xs text-slate-400 leading-relaxed font-normal">
                   {activeBlockData.desc}
                 </p>
               </div>
@@ -620,7 +741,7 @@ export const InstallModal: React.FC<InstallModalProps> = ({
               {/* Live Logs Collapsible Terminal Drawer */}
               {showLiveLogs && (
                 <div className="rounded-xl bg-[#040711] border border-white/[0.08] overflow-hidden shadow-2xl animate-in fade-in duration-200">
-                  <div className="px-3.5 py-2 bg-[#080d19] border-b border-white/[0.06] flex items-center justify-between text-[11px] font-mono">
+                  <div className="px-3.5 py-2 bg-[#080d19] border-b border-white/[0.06] flex items-center justify-between text-xs font-mono">
                     <div className="flex items-center space-x-2">
                       <span className="w-2.5 h-2.5 rounded-full bg-rose-500/80 inline-block" />
                       <span className="w-2.5 h-2.5 rounded-full bg-amber-500/80 inline-block" />
@@ -636,22 +757,22 @@ export const InstallModal: React.FC<InstallModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowLiveLogs(false)}
-                      className="text-slate-400 hover:text-white text-[10px] px-1.5 py-0.5 rounded hover:bg-white/[0.06] transition-colors"
+                      className="text-slate-400 hover:text-white text-xs px-1.5 py-0.5 rounded hover:bg-white/[0.06] transition-colors"
                     >
                       {INSTALL_MODAL_STRINGS.hideLogsButton}
                     </button>
                   </div>
-                  <div className="p-3 max-h-40 overflow-y-auto font-mono text-[11px] leading-relaxed select-text space-y-0.5 bg-[#02050e] text-slate-300">
+                  <div className="p-3 max-h-40 overflow-y-auto font-mono text-xs leading-relaxed select-text space-y-0.5 bg-[#02050e] text-slate-300">
                     {liveLogs ? (
                       liveLogs.split('\n').map((line, idx) => (
                         <div key={idx} className="flex items-start gap-2">
-                          <span className="text-slate-600 select-none text-[10px] w-6 shrink-0 text-right">{idx + 1}</span>
+                          <span className="text-slate-600 select-none text-xs w-6 shrink-0 text-right">{idx + 1}</span>
                           <span className="break-all">{line}</span>
                         </div>
                       ))
                     ) : (
                       <div className="flex items-center gap-2 text-slate-500 italic py-2">
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-400" />
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" />
                         <span>{pullProgress?.status || INSTALL_MODAL_STRINGS.streamingLogsPlaceholder}</span>
                       </div>
                     )}
@@ -668,27 +789,27 @@ export const InstallModal: React.FC<InstallModalProps> = ({
                       <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                       <span className="font-semibold text-white">{deployedInstance.name}</span>
                     </div>
-                    <span className="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/25 font-semibold">
+                    <span className="text-xs font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/25 font-semibold">
                       {INSTALL_MODAL_STRINGS.serviceSummaryTitle}
                     </span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                     <div className="p-2.5 rounded-lg bg-black/40 border border-white/[0.06] flex items-center justify-between">
-                      <span className="text-slate-400 text-[11px]">{INSTALL_MODAL_STRINGS.enginePortBadge}</span>
+                      <span className="text-slate-400 text-xs">{INSTALL_MODAL_STRINGS.enginePortBadge}</span>
                       <span className="font-mono text-white font-semibold">:{deployedInstance.enginePort}</span>
                     </div>
 
                     {deployedInstance.uiPort && (
                       <div className="p-2.5 rounded-lg bg-black/40 border border-white/[0.06] flex items-center justify-between">
-                        <span className="text-slate-400 text-[11px]">{INSTALL_MODAL_STRINGS.uiPortBadge}</span>
+                        <span className="text-slate-400 text-xs">{INSTALL_MODAL_STRINGS.uiPortBadge}</span>
                         <span className="font-mono text-emerald-400 font-semibold">:{deployedInstance.uiPort}</span>
                       </div>
                     )}
                   </div>
 
                   {deployedInstance.uiPort && (
-                    <p className="text-[10px] text-slate-500 font-normal italic pt-0.5">
+                    <p className="text-xs text-slate-500 font-normal italic pt-0.5">
                       {INSTALL_MODAL_STRINGS.companionWarmingNote}
                     </p>
                   )}
@@ -700,10 +821,10 @@ export const InstallModal: React.FC<InstallModalProps> = ({
             <div className="space-y-4 text-xs">
               {/* Sandbox Defaults Callout */}
               <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/[0.06] flex items-center space-x-3">
-                <div className="p-2 rounded-lg bg-sky-500/10 border border-sky-500/20 text-sky-400">
+                <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
                   <Server className="w-4 h-4" />
                 </div>
-                <div className="text-[11px] leading-relaxed">
+                <div className="text-xs leading-relaxed">
                   <div className="font-semibold text-white">
                     {INSTALL_MODAL_STRINGS.blueprintDefaultsBadge}
                   </div>
@@ -716,11 +837,64 @@ export const InstallModal: React.FC<InstallModalProps> = ({
                 </div>
               </div>
 
+              {/* Target Project Selection (Groups containers in Docker Desktop & CLI under project) */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-300 font-medium flex items-center gap-1.5">
+                    <Layers className="w-3.5 h-3.5 text-emerald-400" />
+                    Target Project (Docker Group)
+                  </span>
+                  {onCreateProject && (
+                    <button
+                      type="button"
+                      onClick={() => setIsCreatingQuickProject(!isCreatingQuickProject)}
+                      className="text-emerald-400 hover:text-emerald-300 font-semibold text-xs"
+                    >
+                      {isCreatingQuickProject ? 'Choose Existing' : '+ New Project'}
+                    </button>
+                  )}
+                </div>
+
+                {!isCreatingQuickProject && projects.length > 0 ? (
+                  <select
+                    value={selectedProjectId}
+                    onChange={(e) => setSelectedProjectId(e.target.value)}
+                    className="w-full bg-black/40 border border-white/[0.08] hover:border-white/[0.14] rounded-lg px-3.5 py-2.5 text-slate-100 focus:outline-none focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/20 text-xs transition-all font-mono"
+                  >
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id} className="bg-zinc-900 text-slate-100">
+                        {p.name} ({p.id})
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={newQuickProjectName}
+                      onChange={(e) => setNewQuickProjectName(e.target.value)}
+                      placeholder="Enter new project name (e.g. project1)"
+                      className="flex-1 bg-black/40 border border-white/[0.08] hover:border-white/[0.14] rounded-lg px-4 py-2.5 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/20 text-xs transition-all font-mono"
+                    />
+                    {onCreateProject && isCreatingQuickProject && (
+                      <button
+                        type="button"
+                        onClick={handleCreateQuickProject}
+                        disabled={!newQuickProjectName.trim()}
+                        className="px-3.5 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-semibold text-xs shrink-0"
+                      >
+                        Create
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
               {/* Custom Name */}
               <div className="space-y-1.5">
                 <label className="text-slate-300 font-medium flex items-center justify-between">
                   <span className="flex items-center gap-1.5">
-                    <Tag className="w-3.5 h-3.5 text-sky-400" />
+                    <Tag className="w-3.5 h-3.5 text-emerald-400" />
                     {INSTALL_MODAL_STRINGS.customNameLabel}
                   </span>
                   <span className="text-slate-500 font-normal">{INSTALL_MODAL_STRINGS.optionalLabel}</span>
@@ -730,9 +904,9 @@ export const InstallModal: React.FC<InstallModalProps> = ({
                   value={customName}
                   onChange={(e) => setCustomName(e.target.value)}
                   placeholder={INSTALL_MODAL_STRINGS.customNamePlaceholder(blueprint.name)}
-                  className="w-full bg-black/40 border border-white/[0.08] hover:border-white/[0.14] rounded-lg px-4 py-2.5 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-sky-500/50 focus:ring-1 focus:ring-sky-500/20 text-xs transition-all font-mono"
+                  className="w-full bg-black/40 border border-white/[0.08] hover:border-white/[0.14] rounded-lg px-4 py-2.5 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/20 text-xs transition-all font-mono"
                 />
-                <span className="text-[11px] text-slate-500 block">
+                <span className="text-xs text-slate-500 block">
                   {INSTALL_MODAL_STRINGS.customNameHelp}
                 </span>
               </div>
@@ -742,7 +916,7 @@ export const InstallModal: React.FC<InstallModalProps> = ({
                 <label className="text-slate-300 font-medium flex items-center justify-between">
                   <span className="flex items-center gap-1.5">
                     <Network className="w-3.5 h-3.5 text-emerald-400" />
-                    {INSTALL_MODAL_STRINGS.servicePortLabel}
+                    {INSTALL_MODAL_STRINGS.servicePortLabel} (Primary :{blueprint.engine.defaultPort})
                   </span>
                   <span className="text-slate-500 font-normal">{INSTALL_MODAL_STRINGS.optionalLabel}</span>
                 </label>
@@ -753,12 +927,47 @@ export const InstallModal: React.FC<InstallModalProps> = ({
                   value={customEnginePort}
                   onChange={(e) => setCustomEnginePort(e.target.value)}
                   placeholder={INSTALL_MODAL_STRINGS.servicePortPlaceholder(blueprint.engine.defaultPort)}
-                  className="w-full bg-black/40 border border-white/[0.08] hover:border-white/[0.14] rounded-lg px-4 py-2.5 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-sky-500/50 focus:ring-1 focus:ring-sky-500/20 font-mono text-xs transition-all"
+                  className="w-full bg-black/40 border border-white/[0.08] hover:border-white/[0.14] rounded-lg px-4 py-2.5 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/20 font-mono text-xs transition-all"
                 />
-                <span className="text-[11px] text-slate-500 block">
+                <span className="text-xs text-slate-500 block">
                   {INSTALL_MODAL_STRINGS.servicePortHelp(blueprint.engine.defaultPort)}
                 </span>
               </div>
+
+              {/* Multiport: Additional Engine Ports */}
+              {blueprint.engine.additionalPorts && blueprint.engine.additionalPorts.length > 0 && (
+                <div className="space-y-3 pt-1 border-t border-white/[0.06]">
+                  <div className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+                    <Network className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Additional Multiport Bindings</span>
+                  </div>
+                  {blueprint.engine.additionalPorts.map((extra) => (
+                    <div key={extra.containerPort} className="space-y-1.5 pl-2 border-l-2 border-amber-500/30">
+                      <label className="text-slate-300 font-medium flex items-center justify-between text-xs">
+                        <span className="flex items-center gap-1.5">
+                          <span>{extra.name || `Port ${extra.containerPort}`}</span>
+                          <span className="text-slate-500 font-mono text-xs">(Container :{extra.containerPort}/{extra.protocol || 'tcp'})</span>
+                        </span>
+                        <span className="text-slate-500 font-normal">{INSTALL_MODAL_STRINGS.optionalLabel}</span>
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="65535"
+                        value={additionalPortOverrides[extra.containerPort] || ''}
+                        onChange={(e) =>
+                          setAdditionalPortOverrides({
+                            ...additionalPortOverrides,
+                            [extra.containerPort]: e.target.value,
+                          })
+                        }
+                        placeholder={`Default host port :${extra.defaultHostPort}`}
+                        className="w-full bg-black/40 border border-white/[0.08] hover:border-white/[0.14] rounded-lg px-4 py-2 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/20 font-mono text-xs transition-all"
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {/* Custom Companion UI Port */}
               {blueprint.companionUi && (
@@ -779,13 +988,29 @@ export const InstallModal: React.FC<InstallModalProps> = ({
                     placeholder={INSTALL_MODAL_STRINGS.companionUiPortPlaceholder(
                       blueprint.companionUi.defaultPort
                     )}
-                    className="w-full bg-black/40 border border-white/[0.08] hover:border-white/[0.14] rounded-lg px-4 py-2.5 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-sky-500/50 focus:ring-1 focus:ring-sky-500/20 font-mono text-xs transition-all"
+                    className="w-full bg-black/40 border border-white/[0.08] hover:border-white/[0.14] rounded-lg px-4 py-2.5 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/20 font-mono text-xs transition-all"
                   />
-                  <span className="text-[11px] text-slate-500 block">
+                  <span className="text-xs text-slate-500 block">
                     {INSTALL_MODAL_STRINGS.companionUiPortHelp(blueprint.companionUi.defaultPort)}
                   </span>
                 </div>
               )}
+
+              {/* Docker Grouping Preview */}
+              <div className="p-3 rounded-xl bg-white/[0.02] border border-white/[0.06] text-xs space-y-1.5 font-mono">
+                <div className="text-slate-400 flex items-center justify-between">
+                  <span className="text-slate-500 font-sans">Docker Project Group:</span>
+                  <span className="text-emerald-400 font-semibold">
+                    {resolveTargetProject().projectId}
+                  </span>
+                </div>
+                <div className="text-slate-400 flex items-center justify-between">
+                  <span className="text-slate-500 font-sans">Container Name:</span>
+                  <span className="text-cyan-300 truncate max-w-[280px]">
+                    {resolveTargetProject().projectId}-{blueprint.id}-xxxxxx
+                  </span>
+                </div>
+              </div>
             </div>
           )}
         </div>
@@ -836,7 +1061,7 @@ export const InstallModal: React.FC<InstallModalProps> = ({
                       if (onDone) onDone(deployedInstance);
                       else onClose();
                     }}
-                    className="px-4 py-2 bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold rounded-xl text-xs transition-all shadow-sm active:scale-95 whitespace-nowrap shrink-0"
+                    className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-xl text-xs transition-all shadow-sm active:scale-95 whitespace-nowrap shrink-0"
                   >
                     {INSTALL_MODAL_STRINGS.goToServicesButton}
                   </button>
@@ -845,12 +1070,12 @@ export const InstallModal: React.FC<InstallModalProps> = ({
             ) : (
               <div className="flex items-center justify-between w-full">
                 <div className="flex items-center gap-2.5">
-                  <div className="flex items-center justify-center w-5 h-5 rounded-md bg-sky-500/10 border border-sky-500/25 shrink-0">
-                    <Loader2 className="w-3.5 h-3.5 text-sky-400 animate-spin" />
+                  <div className="flex items-center justify-center w-5 h-5 rounded-md bg-emerald-500/10 border border-emerald-500/25 shrink-0">
+                    <Loader2 className="w-3.5 h-3.5 text-emerald-400 animate-spin" />
                   </div>
                   <div className="flex items-center gap-1 text-xs font-medium text-slate-200">
                     <span>{INSTALL_MODAL_STRINGS.deployingAnimatedText}</span>
-                    <span className="inline-flex items-center space-x-0.5 text-sky-400 font-mono">
+                    <span className="inline-flex items-center space-x-0.5 text-emerald-400 font-mono">
                       <span className="inline-block animate-bounce [animation-delay:0ms]">.</span>
                       <span className="inline-block animate-bounce [animation-delay:150ms]">.</span>
                       <span className="inline-block animate-bounce [animation-delay:300ms]">.</span>
@@ -864,11 +1089,11 @@ export const InstallModal: React.FC<InstallModalProps> = ({
                     type="button"
                     onClick={() => setShowLiveLogs((prev) => !prev)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-medium border flex items-center gap-1.5 transition-all active:scale-95 ${showLiveLogs
-                        ? 'bg-sky-500/20 text-sky-300 border-sky-500/35 shadow-sm'
+                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35 shadow-sm'
                         : 'bg-white/[0.04] hover:bg-white/[0.08] text-slate-300 hover:text-white border-white/[0.08]'
                       }`}
                   >
-                    <Terminal className="w-3 h-3 text-sky-400" />
+                    <Terminal className="w-3 h-3 text-emerald-400" />
                     <span>
                       {showLiveLogs
                         ? INSTALL_MODAL_STRINGS.hideLogsButton
@@ -876,10 +1101,10 @@ export const InstallModal: React.FC<InstallModalProps> = ({
                     </span>
                   </button>
 
-                  <span className="text-[11px] text-slate-400 font-mono">
+                  <span className="text-xs text-slate-400 font-mono">
                     {INSTALL_MODAL_STRINGS.stepCount(Math.min(5, step), 5)}
                   </span>
-                  <span className="text-xs font-mono font-bold text-sky-400 bg-sky-500/10 px-2.5 py-1 rounded-md border border-sky-500/25">
+                  <span className="text-xs font-mono font-bold text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-md border border-emerald-500/25">
                     {Math.round(progress)}%
                   </span>
                 </div>
@@ -892,7 +1117,7 @@ export const InstallModal: React.FC<InstallModalProps> = ({
                 onClick={handleQuickDeploy}
                 className="px-4 py-2 bg-white/[0.04] hover:bg-white/[0.08] text-slate-200 hover:text-white rounded-xl text-xs font-medium flex items-center gap-2 transition-all border border-white/[0.1] shadow-sm active:scale-95 whitespace-nowrap shrink-0"
               >
-                <Server className="w-3.5 h-3.5 text-sky-400" />
+                <Server className="w-3.5 h-3.5 text-emerald-400" />
                 <span>{INSTALL_MODAL_STRINGS.useDefaultsButton}</span>
               </button>
 
@@ -907,7 +1132,7 @@ export const InstallModal: React.FC<InstallModalProps> = ({
                 <button
                   type="button"
                   onClick={handleSubmit}
-                  className="px-4 py-2 bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold rounded-xl text-xs flex items-center space-x-1.5 transition-all shadow-sm active:scale-95 whitespace-nowrap shrink-0"
+                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-xl text-xs flex items-center space-x-1.5 transition-all shadow-sm active:scale-95 whitespace-nowrap shrink-0"
                 >
                   <span>{INSTALL_MODAL_STRINGS.deployContainerButton}</span>
                   <ArrowRight className="w-3.5 h-3.5" />

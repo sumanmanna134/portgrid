@@ -126,6 +126,8 @@ jobs:
       pkg_version: ${{ steps.version.outputs.pkg_version }}
       target_env: ${{ steps.meta.outputs.target_env }}
       primary_tag: ${{ steps.meta.outputs.primary_tag }}
+      npm_tag: ${{ steps.meta.outputs.npm_tag }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v4
@@ -144,27 +146,36 @@ jobs:
           SHA_SHORT="${GITHUB_SHA::7}"
           VERSION="${{ steps.version.outputs.pkg_version }}"
 
-          # Default to dev
+          # Default to dev (beta channel)
           ENV="dev"
-          TAGS="mannasuman134/postgrid:dev,mannasuman134/postgrid:dev-${SHA_SHORT}"
+          TAGS="mannasuman134/postgrid:dev,mannasuman134/postgrid:beta,mannasuman134/postgrid:v${VERSION},mannasuman134/postgrid:dev-${SHA_SHORT}"
           PRIMARY="mannasuman134/postgrid:dev"
+          NPM_TAG="beta"
+          IS_PRERELEASE="true"
 
           if [[ "${BRANCH}" == "qa" || "${{ github.event.inputs.target_env }}" == "qa" ]]; then
             ENV="qa"
             TAGS="mannasuman134/postgrid:qa,mannasuman134/postgrid:qa-${SHA_SHORT}"
             PRIMARY="mannasuman134/postgrid:qa"
+            NPM_TAG="qa"
+            IS_PRERELEASE="true"
           elif [[ "${BRANCH}" == "main" || "${{ github.event.inputs.target_env }}" == "prod" ]]; then
             ENV="prod"
             TAGS="mannasuman134/postgrid:latest,mannasuman134/postgrid:prod,mannasuman134/postgrid:v${VERSION},mannasuman134/postgrid:${SHA_SHORT}"
             PRIMARY="mannasuman134/postgrid:latest"
+            NPM_TAG="latest"
+            IS_PRERELEASE="false"
           fi
 
           echo "target_env=${ENV}" >> "$GITHUB_OUTPUT"
           echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
           echo "primary_tag=${PRIMARY}" >> "$GITHUB_OUTPUT"
+          echo "npm_tag=${NPM_TAG}" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
 
           echo "Target Environment: ${ENV}"
           echo "Docker Image Tags:  ${TAGS}"
+          echo "NPM Dist Tag:       ${NPM_TAG}"
 
       - name: Setup QEMU Architecture Emulators
         uses: docker/setup-qemu-action@v3
@@ -207,13 +218,13 @@ jobs:
         # with "--fail-on=high,critical" (and remove the trailing "|| true").
 
   # ============================================================================
-  # 5. PUBLISH TO NPM & CREATE GITHUB RELEASE (MAIN / PRODUCTION ONLY)
+  # 5. PUBLISH TO NPM & CREATE GITHUB RELEASE (DEV = BETA, MAIN = PROD)
   # ============================================================================
   npm-publish-and-release:
-    name: NPM Publish & GitHub Release (Prod)
+    name: NPM Publish & GitHub Release (${{ github.ref == 'refs/heads/dev' && 'Beta' || 'Prod' }})
     runs-on: ubuntu-latest
     needs: [docker-delivery]
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev') && github.event_name == 'push'
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v4
@@ -227,38 +238,58 @@ jobs:
       - name: Install Dependencies & Build
         run: |
           npm ci || npm install
+          npm --prefix backend ci || npm --prefix backend install
+          npm --prefix frontend ci || npm --prefix frontend install
           npm run build
 
       - name: Publish @portgrid/cli to NPM Registry
-        run: npm publish --access public
+        run: npm publish --access public --tag ${{ needs.docker-delivery.outputs.npm_tag }}
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Prepare Release Metadata
+        id: release_meta
+        run: |
+          VERSION="${{ needs.docker-delivery.outputs.pkg_version }}"
+          if [[ "${{ needs.docker-delivery.outputs.target_env }}" == "dev" ]]; then
+            echo "release_title=PortGrid Beta Release v${VERSION}" >> "$GITHUB_OUTPUT"
+            echo "channel_label=Beta Pre-release" >> "$GITHUB_OUTPUT"
+            echo "docker_primary=mannasuman134/postgrid:beta" >> "$GITHUB_OUTPUT"
+            echo "npm_install_cmd=npm install -g @portgrid/cli@beta" >> "$GITHUB_OUTPUT"
+            echo "npx_cmd=npx @portgrid/cli@beta up --dev" >> "$GITHUB_OUTPUT"
+          else
+            echo "release_title=PortGrid Release v${VERSION}" >> "$GITHUB_OUTPUT"
+            echo "channel_label=Production Release" >> "$GITHUB_OUTPUT"
+            echo "docker_primary=mannasuman134/postgrid:latest" >> "$GITHUB_OUTPUT"
+            echo "npm_install_cmd=npm install -g @portgrid/cli" >> "$GITHUB_OUTPUT"
+            echo "npx_cmd=npx @portgrid/cli up" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.docker-delivery.outputs.pkg_version }}
-          name: PortGrid Release v${{ needs.docker-delivery.outputs.pkg_version }}
+          name: ${{ steps.release_meta.outputs.release_title }}
           body: |
-            ## PortGrid v${{ needs.docker-delivery.outputs.pkg_version }} Production Release
+            ## PortGrid v${{ needs.docker-delivery.outputs.pkg_version }} ${{ steps.release_meta.outputs.channel_label }}
 
             ### Official Artifacts
-            - **NPM Package:** `@portgrid/cli@${{ needs.docker-delivery.outputs.pkg_version }}`
-            - **Docker Production Image:** `docker pull mannasuman134/postgrid:latest`
+            - **NPM Package:** `@portgrid/cli@${{ needs.docker-delivery.outputs.pkg_version }}` (dist-tag: `${{ needs.docker-delivery.outputs.npm_tag }}`)
+            - **Docker Image:** `docker pull ${{ steps.release_meta.outputs.docker_primary }}`
             - **Versioned Image:** `docker pull mannasuman134/postgrid:v${{ needs.docker-delivery.outputs.pkg_version }}`
 
             ### Install & Upgrade
             ```bash
             # Global CLI install
-            npm install -g @portgrid/cli
+            ${{ steps.release_meta.outputs.npm_install_cmd }}
 
             # Zero-install execution
-            npx @portgrid/cli up
+            ${{ steps.release_meta.outputs.npx_cmd }}
             ```
 
             ### Commit SHA
             `${{ github.sha }}`
           draft: false
-          prerelease: false
+          prerelease: ${{ needs.docker-delivery.outputs.is_prerelease }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

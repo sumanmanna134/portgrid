@@ -24,7 +24,7 @@ interface DeployingCube3DProps {
 export const DeployingCube3D: React.FC<DeployingCube3DProps> = ({
   step,
   progress,
-  accentColor = '#0ea5e9',
+  accentColor = '#059669',
   icon,
   serviceName,
   port = 8080,
@@ -104,8 +104,8 @@ export const DeployingCube3D: React.FC<DeployingCube3DProps> = ({
       id: 1,
       title: INSTALL_MODAL_STRINGS.block1Title,
       spec: INSTALL_MODAL_STRINGS.block1Spec,
-      icon: <Network className="w-3.5 h-3.5 text-sky-400" />,
-      color: '#0ea5e9',
+      icon: <Network className="w-3.5 h-3.5 text-emerald-400" />,
+      color: '#059669',
       yOffset: 48, // Base layer
     },
     {
@@ -217,30 +217,30 @@ export const DeployingCube3D: React.FC<DeployingCube3DProps> = ({
                     height: `${blockHeight}px`,
                     transform: `translateZ(${blockDepth / 2}px)`,
                     borderColor: isSelected
-                      ? '#38bdf8'
+                      ? '#00e599'
                       : isAssembled
                       ? 'rgba(255, 255, 255, 0.16)'
                       : 'rgba(255, 255, 255, 0.08)',
                     backgroundColor: isAssembled
                       ? isSelected
-                        ? 'rgba(14, 165, 233, 0.35)'
+                        ? 'rgba(0, 229, 153, 0.35)'
                         : 'rgba(11, 16, 28, 0.88)'
                       : 'rgba(11, 16, 28, 0.3)',
                     boxShadow: isSelected
-                      ? '0 0 16px rgba(14, 165, 233, 0.4)'
+                      ? '0 0 16px rgba(0, 229, 153, 0.4)'
                       : '0 2px 8px rgba(0,0,0,0.4)',
                   }}
                   className={`absolute rounded-lg border backdrop-blur-md px-2 flex items-center justify-between transition-colors`}
                 >
                   <div className="flex items-center space-x-1.5 truncate">
                     <span className="shrink-0">{blk.icon}</span>
-                    <span className="text-[10px] font-medium text-slate-200 truncate">
+                    <span className="text-xs font-medium text-slate-200 truncate">
                       {blk.title}
                     </span>
                   </div>
 
                   {isAssembled && (
-                    <span className="shrink-0 text-[8px] font-mono text-emerald-400 font-semibold flex items-center gap-0.5">
+                    <span className="shrink-0 text-xs font-mono text-emerald-400 font-semibold flex items-center gap-0.5">
                       <Check className="w-2.5 h-2.5" />
                     </span>
                   )}
@@ -266,11 +266,11 @@ export const DeployingCube3D: React.FC<DeployingCube3DProps> = ({
                     transform: `rotateX(90deg) translateZ(${blockDepth / 2}px)`,
                     top: `${(blockHeight - blockDepth) / 2}px`,
                     borderColor: isSelected
-                      ? 'rgba(56, 189, 248, 0.5)'
+                      ? 'rgba(0, 229, 153, 0.5)'
                       : 'rgba(255, 255, 255, 0.1)',
                     backgroundColor: isAssembled
                       ? isSelected
-                        ? 'rgba(14, 165, 233, 0.25)'
+                        ? 'rgba(0, 229, 153, 0.25)'
                         : 'rgba(15, 22, 38, 0.85)'
                       : 'rgba(15, 22, 38, 0.2)',
                   }}
@@ -325,13 +325,13 @@ export const DeployingCube3D: React.FC<DeployingCube3DProps> = ({
       </div>
 
       {/* Discrete Drag Rotate Hint */}
-      <div className="absolute bottom-2 left-3 text-[10px] font-mono text-slate-500 bg-black/40 backdrop-blur-md px-2.5 py-0.5 rounded-md border border-white/[0.06] flex items-center gap-1.5 pointer-events-none">
-        <Layers className="w-3 h-3 text-sky-400" />
+      <div className="absolute bottom-2 left-3 text-xs font-mono text-slate-500 bg-black/40 backdrop-blur-md px-2.5 py-0.5 rounded-md border border-white/[0.06] flex items-center gap-1.5 pointer-events-none">
+        <Layers className="w-3 h-3 text-emerald-400" />
         <span>{INSTALL_MODAL_STRINGS.dragHintClean}</span>
       </div>
 
       {/* Assembled Counter Badge */}
-      <div className="absolute top-3 right-3 text-[10px] font-mono font-medium text-slate-300 bg-black/50 backdrop-blur-md px-2.5 py-1 rounded-md border border-white/[0.08]">
+      <div className="absolute top-3 right-3 text-xs font-mono font-medium text-slate-300 bg-black/50 backdrop-blur-md px-2.5 py-1 rounded-md border border-white/[0.08]">
         {INSTALL_MODAL_STRINGS.blocksAssembledCount(Math.min(5, step), 5)}
       </div>
     </div>

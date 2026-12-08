@@ -14,6 +14,9 @@ import { DEFAULT_OFFICIAL_BLUEPRINTS } from '../constants/defaultBlueprints';
 import { IsometricClusterIllustration } from './IsometricClusterIllustration';
 
 interface HomePageProps {
+  workspaceName?: string;
+  workspaceType?: 'personal' | 'team';
+  region?: string;
   blueprints: ServiceBlueprint[];
   services: InstalledServiceInstance[];
   onNavigateServices: () => void;
@@ -33,25 +36,25 @@ const BlueprintBrandBanner: React.FC<{ blueprintId: string; blueprintName: strin
   switch (blueprintId) {
     case 'postgresql':
       return (
-        <div className="w-full h-28 bg-[#0b172a] relative overflow-hidden flex items-center px-4 select-none">
-          <div className="absolute inset-0 bg-[radial-gradient(#38bdf812_1px,transparent_1px)] [background-size:12px_12px] opacity-40 pointer-events-none" />
+        <div className="w-full h-28 bg-[#18181b] relative overflow-hidden flex items-center px-4 select-none">
+          <div className="absolute inset-0 bg-[radial-gradient(#10b98112_1px,transparent_1px)] [background-size:12px_12px] opacity-40 pointer-events-none" />
           <div className="flex items-center space-x-3 z-0">
-            <svg className="w-10 h-10 shrink-0 text-sky-400" viewBox="0 0 64 64" fill="none">
+            <svg className="w-10 h-10 shrink-0 text-emerald-400" viewBox="0 0 64 64" fill="none">
               <path
                 d="M32 10C22 10 14 17 14 26C14 31 16.5 35 20.5 38C20 40 18 43 15 45C19 45 23 43 25.5 40.5C27.5 41.5 29.7 42 32 42C42 42 50 35 50 26C50 17 42 10 32 10Z"
-                stroke="#38bdf8"
+                stroke="#10b981"
                 strokeWidth="2.5"
-                fill="#0f243e"
+                fill="#052e16"
               />
-              <path d="M22 28C22 28 25 32 32 32C39 32 42 28 42 28" stroke="#38bdf8" strokeWidth="2" strokeLinecap="round" />
-              <circle cx="26" cy="22" r="2.5" fill="#e0f2fe" />
-              <circle cx="38" cy="22" r="2.5" fill="#e0f2fe" />
-              <path d="M24 35C24 42 26 48 30 51" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" />
-              <path d="M40 35C40 42 38 48 34 51" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" />
+              <path d="M22 28C22 28 25 32 32 32C39 32 42 28 42 28" stroke="#10b981" strokeWidth="2" strokeLinecap="round" />
+              <circle cx="26" cy="22" r="2.5" fill="#d1fae5" />
+              <circle cx="38" cy="22" r="2.5" fill="#d1fae5" />
+              <path d="M24 35C24 42 26 48 30 51" stroke="#10b981" strokeWidth="2.5" strokeLinecap="round" />
+              <path d="M40 35C40 42 38 48 34 51" stroke="#10b981" strokeWidth="2.5" strokeLinecap="round" />
             </svg>
             <div className="flex flex-col">
               <span className="text-white font-bold text-base tracking-tight leading-none">PostgreSQL</span>
-              <span className="text-sky-400 font-mono text-[10px] mt-1 tracking-wider uppercase font-medium">Relational SQL</span>
+              <span className="text-emerald-400 text-xs font-medium mt-1">Relational SQL</span>
             </div>
           </div>
         </div>
@@ -71,7 +74,7 @@ const BlueprintBrandBanner: React.FC<{ blueprintId: string; blueprintName: strin
             </div>
             <div className="flex flex-col">
               <span className="text-slate-900 font-black text-xl tracking-tight leading-none">redis</span>
-              <span className="text-red-700 font-mono text-[10px] mt-0.5 tracking-wider uppercase font-bold">In-Memory Cache</span>
+              <span className="text-red-700 text-xs font-semibold mt-0.5">In-Memory Cache</span>
             </div>
           </div>
         </div>
@@ -79,22 +82,22 @@ const BlueprintBrandBanner: React.FC<{ blueprintId: string; blueprintName: strin
 
     case 'kafka':
       return (
-        <div className="w-full h-28 bg-[#0c182b] relative overflow-hidden flex items-center px-4 select-none">
-          <div className="absolute inset-0 bg-[radial-gradient(#0ea5e912_1px,transparent_1px)] [background-size:12px_12px] opacity-40 pointer-events-none" />
+        <div className="w-full h-28 bg-[#18181b] relative overflow-hidden flex items-center px-4 select-none">
+          <div className="absolute inset-0 bg-[radial-gradient(#10b98112_1px,transparent_1px)] [background-size:12px_12px] opacity-40 pointer-events-none" />
           <div className="flex items-center space-x-3 z-0">
             <div className="w-10 h-10 relative flex items-center justify-center shrink-0">
               <svg className="w-10 h-10" viewBox="0 0 48 48" fill="none">
-                <path d="M24 6L38 14L24 22L10 14L24 6Z" fill="#38bdf8" />
-                <path d="M10 14L24 22L24 36L10 28Z" fill="#0284c7" />
-                <path d="M24 22L38 14L38 28L24 36Z" fill="#0369a1" />
-                <circle cx="10" cy="14" r="2.5" fill="#e0f2fe" />
-                <circle cx="38" cy="14" r="2.5" fill="#e0f2fe" />
-                <circle cx="24" cy="36" r="2.5" fill="#e0f2fe" />
+                <path d="M24 6L38 14L24 22L10 14L24 6Z" fill="#10b981" />
+                <path d="M10 14L24 22L24 36L10 28Z" fill="#059669" />
+                <path d="M24 22L38 14L38 28L24 36Z" fill="#047857" />
+                <circle cx="10" cy="14" r="2.5" fill="#d1fae5" />
+                <circle cx="38" cy="14" r="2.5" fill="#d1fae5" />
+                <circle cx="24" cy="36" r="2.5" fill="#d1fae5" />
               </svg>
             </div>
             <div className="flex flex-col">
               <span className="text-white font-bold text-base tracking-tight leading-none">Apache Kafka</span>
-              <span className="text-cyan-400 font-mono text-[10px] mt-1 tracking-wider uppercase font-medium">KRaft Streaming</span>
+              <span className="text-emerald-400 text-xs font-medium mt-1">KRaft Streaming</span>
             </div>
           </div>
         </div>
@@ -102,18 +105,18 @@ const BlueprintBrandBanner: React.FC<{ blueprintId: string; blueprintName: strin
 
     case 'keycloak':
       return (
-        <div className="w-full h-28 bg-[#0d1627] relative overflow-hidden flex items-center px-4 select-none">
+        <div className="w-full h-28 bg-[#18181b] relative overflow-hidden flex items-center px-4 select-none">
           <div className="flex items-center space-x-3 z-0">
             <div className="w-10 h-10 relative flex items-center justify-center shrink-0">
               <svg className="w-10 h-10" viewBox="0 0 48 48" fill="none">
-                <path d="M24 6L38 12V24C38 33 28 39 24 42C20 39 10 33 10 24V12L24 6Z" fill="#1e293b" stroke="#f59e0b" strokeWidth="2" />
+                <path d="M24 6L38 12V24C38 33 28 39 24 42C20 39 10 33 10 24V12L24 6Z" fill="#27272a" stroke="#f59e0b" strokeWidth="2" />
                 <circle cx="24" cy="20" r="4.5" fill="#f59e0b" />
                 <path d="M24 24.5V32M21.5 28.5H26.5" stroke="#f59e0b" strokeWidth="2" strokeLinecap="round" />
               </svg>
             </div>
             <div className="flex flex-col">
               <span className="text-white font-bold text-base tracking-tight leading-none">Keycloak</span>
-              <span className="text-amber-400 font-mono text-[10px] mt-1 tracking-wider uppercase font-medium">IAM & OAuth2</span>
+              <span className="text-amber-400 text-xs font-medium mt-1">IAM & OAuth2</span>
             </div>
           </div>
         </div>
@@ -121,7 +124,7 @@ const BlueprintBrandBanner: React.FC<{ blueprintId: string; blueprintName: strin
 
     case 'rabbitmq':
       return (
-        <div className="w-full h-28 bg-[#121924] relative overflow-hidden flex items-center px-4 select-none">
+        <div className="w-full h-28 bg-[#18181b] relative overflow-hidden flex items-center px-4 select-none">
           <div className="flex items-center space-x-3 z-0">
             <div className="w-10 h-10 relative flex items-center justify-center shrink-0">
               <svg className="w-10 h-10" viewBox="0 0 48 48" fill="none">
@@ -133,7 +136,7 @@ const BlueprintBrandBanner: React.FC<{ blueprintId: string; blueprintName: strin
             </div>
             <div className="flex flex-col">
               <span className="text-white font-bold text-base tracking-tight leading-none">RabbitMQ</span>
-              <span className="text-orange-400 font-mono text-[10px] mt-1 tracking-wider uppercase font-medium">AMQP Broker</span>
+              <span className="text-orange-400 text-xs font-medium mt-1">AMQP Broker</span>
             </div>
           </div>
         </div>
@@ -141,18 +144,18 @@ const BlueprintBrandBanner: React.FC<{ blueprintId: string; blueprintName: strin
 
     case 'jenkins':
       return (
-        <div className="w-full h-28 bg-[#151f2e] relative overflow-hidden flex items-center px-4 select-none">
+        <div className="w-full h-28 bg-[#18181b] relative overflow-hidden flex items-center px-4 select-none">
           <div className="flex items-center space-x-3 z-0">
             <div className="w-10 h-10 relative flex items-center justify-center shrink-0">
               <svg className="w-10 h-10" viewBox="0 0 48 48" fill="none">
-                <circle cx="24" cy="18" r="8" fill="#334155" stroke="#38bdf8" strokeWidth="2" />
-                <path d="M14 36C14 29 18 27 24 27C30 27 34 29 34 36" fill="#1e293b" stroke="#38bdf8" strokeWidth="2" />
+                <circle cx="24" cy="18" r="8" fill="#27272a" stroke="#10b981" strokeWidth="2" />
+                <path d="M14 36C14 29 18 27 24 27C30 27 34 29 34 36" fill="#18181b" stroke="#10b981" strokeWidth="2" />
                 <path d="M22 20L24 23L26 20" stroke="#f43f5e" strokeWidth="2" strokeLinecap="round" />
               </svg>
             </div>
             <div className="flex flex-col">
               <span className="text-white font-bold text-base tracking-tight leading-none">Jenkins CI</span>
-              <span className="text-sky-400 font-mono text-[10px] mt-1 tracking-wider uppercase font-medium">CI/CD Engine</span>
+              <span className="text-emerald-400 text-xs font-medium mt-1">CI/CD Engine</span>
             </div>
           </div>
         </div>
@@ -160,16 +163,16 @@ const BlueprintBrandBanner: React.FC<{ blueprintId: string; blueprintName: strin
 
     default:
       return (
-        <div className="w-full h-28 bg-[#0e1726] relative overflow-hidden flex items-center px-4 select-none">
+        <div className="w-full h-28 bg-[#18181b] relative overflow-hidden flex items-center px-4 select-none">
           <div className="flex items-center space-x-3 z-0">
-            <div className="w-10 h-10 rounded-lg bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-400 shrink-0">
+            <div className="w-10 h-10 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
               <Box className="w-5 h-5" />
             </div>
             <div className="flex flex-col">
               <span className="text-white font-bold text-base tracking-tight leading-none truncate max-w-[120px]">
                 {blueprintName}
               </span>
-              <span className="text-sky-400 font-mono text-[10px] mt-1 tracking-wider uppercase font-medium">
+              <span className="text-emerald-400 text-xs font-medium mt-1">
                 Container
               </span>
             </div>
@@ -180,6 +183,9 @@ const BlueprintBrandBanner: React.FC<{ blueprintId: string; blueprintName: strin
 };
 
 export const HomePage: React.FC<HomePageProps> = ({
+  workspaceName = 'Personal Sandbox',
+  workspaceType = 'personal',
+  region = 'local-loopback',
   blueprints,
   services,
   onNavigateServices,
@@ -193,33 +199,41 @@ export const HomePage: React.FC<HomePageProps> = ({
   const activeBlueprintsList = blueprints.length > 0 ? blueprints : DEFAULT_OFFICIAL_BLUEPRINTS;
   const featuredBlueprints = activeBlueprintsList.slice(0, 6);
 
+  const isPersonal = workspaceType === 'personal';
+
   return (
-    <div className="space-y-12 pb-12">
+    <div className="workspace-home min-w-0 space-y-12 pb-12">
       {/* 1. HERO SECTION (2 COLUMNS: TECHNICAL HEADLINE & ISOMETRIC 3D ENCLAVE GRAPHIC) */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center pt-2 pb-6">
+      <section className="grid min-w-0 grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center pt-2 pb-6">
         {/* Left Column: Headline, Subtitle, Actions, Telemetry */}
-        <div className="lg:col-span-7 xl:col-span-6 space-y-6">
-          <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-md bg-white/[0.04] border border-white/[0.08] text-[11px] font-medium text-slate-300">
-            <Layers className="w-3.5 h-3.5 text-sky-400" />
-            <span>{HOMEPAGE_STRINGS.heroBadge}</span>
+        <div className="min-w-0 lg:col-span-7 xl:col-span-6 space-y-6">
+          <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-md bg-white/[0.04] border border-white/[0.08] text-xs font-medium text-slate-300">
+            <Layers className="w-3.5 h-3.5 text-emerald-400" />
+            <span>
+              {isPersonal
+                ? 'Personal Sandbox • Local Enclave'
+                : `Workspace • ${workspaceName} (${region})`}
+            </span>
           </div>
 
           <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-5xl xl:text-6xl font-extrabold text-white tracking-tight leading-[1.12]">
-            {HOMEPAGE_STRINGS.heroTitlePrefix}{' '}
-            <span className="block text-sky-400 drop-shadow-[0_0_25px_rgba(56,189,248,0.35)]">
-              {HOMEPAGE_STRINGS.heroTitleHighlight}
+            {isPersonal ? 'Local Developer' : workspaceName}{' '}
+            <span className="block text-emerald-400 drop-shadow-[0_0_25px_rgba(0,229,153,0.35)]">
+              {isPersonal ? 'Sandbox Enclave' : 'Microservices Enclave'}
             </span>
           </h1>
 
           <p className="text-sm sm:text-base lg:text-lg text-slate-400 max-w-2xl leading-relaxed font-normal">
-            {HOMEPAGE_STRINGS.heroSubtitle}
+            {isPersonal
+              ? 'Single-tenant developer enclave running directly on your local workstation. Direct Docker loopback sockets with deterministic zero-trust project grouping.'
+              : `Multi-tenant isolated environment operating with project-scoped enclaves, dedicated AES-256 hardware key vault, and SHA-256 Merkle audit trail.`}
           </p>
 
           {/* Primary Action Buttons */}
           <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 pt-1">
             <button
               onClick={onNavigateServices}
-              className="px-5 py-2.5 bg-sky-500 hover:bg-sky-400 text-slate-950 rounded-lg font-semibold text-xs sm:text-sm flex items-center justify-center space-x-2 transition-all shadow-sm active:scale-95"
+              className="px-5 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-lg font-semibold text-xs sm:text-sm flex items-center justify-center space-x-2 transition-all shadow-sm active:scale-95"
             >
               <span>{HOMEPAGE_STRINGS.primaryCta}</span>
               <ArrowRight className="w-4 h-4" />
@@ -229,7 +243,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               onClick={onNavigateCatalog}
               className="px-5 py-2.5 bg-white/[0.04] hover:bg-white/[0.08] text-slate-200 hover:text-white rounded-lg font-medium text-xs sm:text-sm flex items-center justify-center space-x-2 transition-all border border-white/[0.1] active:scale-95"
             >
-              <Box className="w-4 h-4 text-sky-400" />
+              <Box className="w-4 h-4 text-emerald-400" />
               <span>{HOMEPAGE_STRINGS.secondaryCta}</span>
             </button>
 
@@ -243,39 +257,39 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
 
           {/* Telemetry Metric Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 max-w-2xl">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 max-w-2xl">
             <div className="glass-surface p-3 rounded-lg text-left border border-white/[0.06]">
-              <span className="text-[10px] text-slate-400 block">
+              <span className="text-xs text-slate-400 block">
                 {HOMEPAGE_STRINGS.statNodesLabel}
               </span>
-              <span className="text-lg font-bold font-mono text-white mt-0.5 block">
+              <span className="text-xl font-bold text-white tracking-tight tabular-nums mt-0.5 block">
                 {activeBlueprintsList.length}{HOMEPAGE_STRINGS.nodesSuffix}
               </span>
             </div>
 
             <div className="glass-surface p-3 rounded-lg text-left border border-white/[0.06]">
-              <span className="text-[10px] text-slate-400 block">
+              <span className="text-xs text-slate-400 block">
                 {HOMEPAGE_STRINGS.statLatencyLabel}
               </span>
-              <span className="text-lg font-bold font-mono text-emerald-400 mt-0.5 block">
-                {HOMEPAGE_STRINGS.statLatencyVal}
+              <span className="text-xl font-bold text-emerald-400 tracking-tight tabular-nums mt-0.5 block">
+                {runningServiceIds.length} Live
               </span>
             </div>
 
             <div className="glass-surface p-3 rounded-lg text-left border border-white/[0.06]">
-              <span className="text-[10px] text-slate-400 block">
+              <span className="text-xs text-slate-400 block">
                 {HOMEPAGE_STRINGS.statSecurityLabel}
               </span>
-              <span className="text-lg font-bold font-mono text-sky-400 mt-0.5 block">
+              <span className="text-xl font-bold text-emerald-400 tracking-tight tabular-nums mt-0.5 block">
                 {HOMEPAGE_STRINGS.statSecurityVal}
               </span>
             </div>
 
             <div className="glass-surface p-3 rounded-lg text-left border border-white/[0.06]">
-              <span className="text-[10px] text-slate-400 block">
+              <span className="text-xs text-slate-400 block">
                 {HOMEPAGE_STRINGS.statIntegrityLabel}
               </span>
-              <span className="text-lg font-bold font-mono text-cyan-400 mt-0.5 block">
+              <span className="text-xl font-bold text-emerald-400 tracking-tight tabular-nums mt-0.5 block">
                 {HOMEPAGE_STRINGS.statIntegrityVal}
               </span>
             </div>
@@ -302,13 +316,13 @@ export const HomePage: React.FC<HomePageProps> = ({
 
           <button
             onClick={onNavigateCatalog}
-            className="self-start sm:self-auto group inline-flex items-center space-x-2 px-3.5 py-2 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/20 hover:border-sky-500/35 text-sky-400 hover:text-sky-300 text-xs font-semibold tracking-wide transition-all duration-200 shadow-sm active:scale-95 shrink-0"
+            className="self-start sm:self-auto group inline-flex items-center space-x-2 px-3.5 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 hover:border-emerald-500/35 text-emerald-400 hover:text-emerald-300 text-xs font-semibold tracking-wide transition-all duration-200 shadow-sm active:scale-95 shrink-0"
           >
             <span>{HOMEPAGE_STRINGS.seeAllLink}</span>
-            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold border border-sky-400/30">
+            <span className="text-xs font-semibold tabular-nums px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
               {activeBlueprintsList.length}
             </span>
-            <ChevronRight className="w-3.5 h-3.5 text-sky-400 group-hover:translate-x-0.5 transition-transform" />
+            <ChevronRight className="w-3.5 h-3.5 text-emerald-400 group-hover:translate-x-0.5 transition-transform" />
           </button>
         </div>
 
@@ -321,7 +335,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               <div
                 key={bp.id}
                 onClick={() => onDeployBlueprint(bp.id)}
-                className="group relative bg-[#0c1220] border border-slate-800/80 hover:border-cyan-500/50 rounded-2xl overflow-hidden shadow-lg hover:shadow-[0_8px_30px_rgba(6,182,212,0.15)] transition-all duration-300 flex flex-col justify-between cursor-pointer"
+                className="group relative bg-[#18181b] border border-zinc-800 hover:border-emerald-500/50 rounded-2xl overflow-hidden shadow-lg hover:shadow-[0_8px_30px_rgba(0,229,153,0.12)] transition-all duration-300 flex flex-col justify-between cursor-pointer"
               >
                 {/* Diagonal Ribbon in Top Right Corner */}
                 <div className="absolute top-0 right-0 overflow-hidden w-24 h-24 pointer-events-none z-10">
@@ -334,14 +348,14 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <BlueprintBrandBanner blueprintId={bp.id} blueprintName={bp.name} />
 
                 {/* Card Lower Content */}
-                <div className="p-4 pt-3 flex flex-col justify-between flex-1 bg-[#0a0f1d] border-t border-white/[0.06]">
+                <div className="p-4 pt-3 flex flex-col justify-between flex-1 bg-[#121215] border-t border-white/[0.06]">
                   <div>
                     <div className="flex items-center justify-between">
-                      <h3 className="text-sm font-bold text-white tracking-tight group-hover:text-cyan-400 transition-colors">
+                      <h3 className="text-sm font-bold text-white tracking-tight group-hover:text-emerald-400 transition-colors">
                         {bp.name}
                       </h3>
                       <span
-                        className={`text-[9.5px] font-mono px-2 py-0.5 rounded font-semibold border ${isRunning
+                        className={`text-xs px-2 py-0.5 rounded-full font-medium border ${isRunning
                           ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
                           : 'bg-white/[0.04] text-slate-400 border-white/[0.06]'
                           }`}
@@ -356,20 +370,20 @@ export const HomePage: React.FC<HomePageProps> = ({
 
                     <div className="mt-3 flex flex-wrap items-center gap-1.5">
                       <div className="inline-flex items-center gap-1 rounded border border-white/[0.08] bg-white/[0.03] px-2 py-0.5">
-                        <span className="text-[9px] font-medium uppercase tracking-wider text-slate-500">
+                        <span className="text-xs font-medium uppercase tracking-wider text-slate-500">
                           Engine
                         </span>
-                        <span className="font-mono text-[11px] font-medium text-slate-200">
+                        <span className="font-mono text-xs font-medium text-slate-200">
                           :{bp.engine.defaultPort}
                         </span>
                       </div>
 
                       {bp.companionUi && (
-                        <div className="inline-flex items-center gap-1 rounded border border-cyan-400/20 bg-cyan-400/[0.06] px-2 py-0.5">
-                          <span className="text-[9px] font-medium uppercase tracking-wider text-cyan-400/80">
+                        <div className="inline-flex items-center gap-1 rounded border border-emerald-400/20 bg-emerald-400/[0.06] px-2 py-0.5">
+                          <span className="text-xs font-medium uppercase tracking-wider text-emerald-400/80">
                             UI
                           </span>
-                          <span className="font-mono text-[11px] font-medium text-cyan-300">
+                          <span className="font-mono text-xs font-medium text-emerald-300">
                             :{bp.companionUi.defaultPort}
                           </span>
                         </div>
@@ -379,11 +393,11 @@ export const HomePage: React.FC<HomePageProps> = ({
 
                   {/* Bottom Action Link */}
                   <div className="pt-3 mt-3 flex items-center justify-between border-t border-white/[0.04]">
-                    <span className="text-cyan-400 group-hover:text-cyan-300 font-semibold text-xs inline-flex items-center space-x-1.5 group-hover:translate-x-0.5 transition-all">
+                    <span className="text-emerald-400 group-hover:text-emerald-300 font-semibold text-xs inline-flex items-center space-x-1.5 group-hover:translate-x-0.5 transition-all">
                       <span>{HOMEPAGE_STRINGS.deployNowLink}</span>
-                      <ChevronRight className="w-3.5 h-3.5 text-cyan-400" />
+                      <ChevronRight className="w-3.5 h-3.5 text-emerald-400" />
                     </span>
-                    <span className="text-[10px] font-mono text-slate-500 group-hover:text-slate-400 transition-colors">
+                    <span className="text-xs font-mono text-slate-500 group-hover:text-slate-400 transition-colors">
                       127.0.0.1
                     </span>
                   </div>
@@ -397,7 +411,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       {/* 3. PLATFORM GUARANTEES (3 ENTERPRISE SECURITY CARDS) */}
       <section className="space-y-4">
         <div>
-          <div className="flex items-center space-x-1.5 text-xs font-semibold text-sky-400 mb-0.5">
+          <div className="flex items-center space-x-1.5 text-xs font-semibold text-emerald-400 mb-0.5">
             <ShieldCheck className="w-3.5 h-3.5" />
             <span>{HOMEPAGE_STRINGS.guaranteesBadge}</span>
           </div>
@@ -411,13 +425,13 @@ export const HomePage: React.FC<HomePageProps> = ({
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
           <div className="glass-surface p-4 rounded-lg border border-white/[0.06] space-y-2">
-            <div className="w-7 h-7 rounded-lg bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-400">
+            <div className="w-7 h-7 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
               <ShieldCheck className="w-3.5 h-3.5" />
             </div>
             <h3 className="text-xs font-semibold text-white tracking-tight">
               {HOMEPAGE_STRINGS.card1Title}
             </h3>
-            <p className="text-[11px] text-slate-400 leading-relaxed">
+            <p className="text-xs text-slate-400 leading-relaxed">
               {HOMEPAGE_STRINGS.card1Desc}
             </p>
           </div>
@@ -429,7 +443,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             <h3 className="text-xs font-semibold text-white tracking-tight">
               {HOMEPAGE_STRINGS.card2Title}
             </h3>
-            <p className="text-[11px] text-slate-400 leading-relaxed">
+            <p className="text-xs text-slate-400 leading-relaxed">
               {HOMEPAGE_STRINGS.card2Desc}
             </p>
           </div>
@@ -444,7 +458,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             <h3 className="text-xs font-semibold text-white tracking-tight">
               {HOMEPAGE_STRINGS.card3Title}
             </h3>
-            <p className="text-[11px] text-slate-400 leading-relaxed">
+            <p className="text-xs text-slate-400 leading-relaxed">
               {HOMEPAGE_STRINGS.card3Desc}
             </p>
           </div>

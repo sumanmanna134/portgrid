@@ -14,16 +14,28 @@ import { KafkaBlueprint } from './blueprints/kafka';
 import { KeycloakBlueprint } from './blueprints/keycloak';
 import { JenkinsBlueprint } from './blueprints/jenkins';
 import { RabbitMQBlueprint } from './blueprints/rabbitmq';
+import { ALL_EXTENDED_BLUEPRINTS } from './blueprints/extended-blueprints';
+
+const resolveDataDir = (): string => {
+  if (process.env.DATA_DIR) return process.env.DATA_DIR;
+  const candidates = [
+    path.join(process.cwd(), 'data'),
+    path.join(process.cwd(), 'backend', 'data'),
+    path.join(process.cwd(), 'infradock', 'backend', 'data'),
+    path.join(__dirname, '..', '..', 'data'),
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  return path.join(process.cwd(), 'data');
+};
 
 @Injectable()
 export class CatalogService {
   private readonly logger = new Logger(CatalogService.name);
   private readonly officialBlueprints: Map<string, ServiceBlueprint> = new Map();
   private readonly customBlueprints: Map<string, ServiceBlueprint> = new Map();
-  private readonly storageFilePath = path.join(
-    process.env.DATA_DIR || path.join(process.cwd(), 'data'),
-    'custom-blueprints.json',
-  );
+  private readonly storageFilePath = path.join(resolveDataDir(), 'custom-blueprints.json');
 
   constructor() {
     this.registerOfficialBlueprint(PostgresBlueprint);
@@ -32,6 +44,10 @@ export class CatalogService {
     this.registerOfficialBlueprint(KeycloakBlueprint);
     this.registerOfficialBlueprint(JenkinsBlueprint);
     this.registerOfficialBlueprint(RabbitMQBlueprint);
+
+    for (const bp of ALL_EXTENDED_BLUEPRINTS) {
+      this.registerOfficialBlueprint(bp);
+    }
 
     this.ensureStorage();
     this.loadCustomBlueprints();
@@ -87,7 +103,71 @@ export class CatalogService {
   }
 
   getBlueprintById(id: string): ServiceBlueprint | undefined {
-    return this.officialBlueprints.get(id) || this.customBlueprints.get(id);
+    const cleanId = (id || '').trim().toLowerCase();
+    const existing = this.officialBlueprints.get(cleanId) || this.customBlueprints.get(cleanId);
+    if (existing) return existing;
+
+    // Check case-insensitive prefix match (e.g. 'postgres' -> 'postgresql', 'mongo' -> 'mongodb')
+    if (cleanId === 'postgres') return this.officialBlueprints.get('postgresql');
+    if (cleanId === 'mongo') return this.officialBlueprints.get('mongodb');
+    if (cleanId === 'rabbit') return this.officialBlueprints.get('rabbitmq');
+
+    // Auto-synthesize on-the-fly blueprint for arbitrary Docker images or archetypes
+    return this.synthesizeBlueprint(id);
+  }
+
+  /**
+   * Dynamically synthesizes a runnable blueprint for any Docker image or archetype
+   * ensuring that any service requested can be deployed to Docker without error.
+   */
+  synthesizeBlueprint(idOrImage: string, fallbackName?: string, customPort?: number): ServiceBlueprint {
+    const rawId = (idOrImage || 'service').trim();
+    const cleanId = rawId.toLowerCase().replace(/[^a-z0-9_.-]/g, '-');
+    const isImage = rawId.includes('/') || rawId.includes(':');
+    
+    // Derive a clean human name
+    let displayName = fallbackName;
+    if (!displayName) {
+      const base = isImage ? rawId.split('/').pop()!.split(':')[0] : rawId;
+      displayName = base
+        .split(/[-_]/)
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ');
+    }
+
+    const defaultPort = customPort || 8080;
+    const safeImage = isImage ? rawId : (rawId === 'httpbin' ? 'kennethreitz/httpbin:latest' : `${rawId}:latest`);
+
+    const synthesized: ServiceBlueprint = {
+      id: cleanId,
+      name: displayName,
+      category: 'Other',
+      description: `Custom synthesized runtime container for ${displayName}.`,
+      icon: 'Server',
+      isOfficial: false,
+      engine: {
+        namePrefix: `portgrid-${cleanId}`,
+        image: safeImage,
+        defaultPort,
+        internalPort: defaultPort,
+        env: {
+          PORT: String(defaultPort),
+        },
+      },
+      connectionFormatters: {
+        uri: `http://localhost:{{ENGINE_PORT}}`,
+        envSnippet: `SERVICE_URL=http://localhost:{{ENGINE_PORT}}`,
+        notes: `Accessible on http://localhost:{{ENGINE_PORT}}`,
+      },
+    };
+
+    return synthesized;
+  }
+
+  getOrCreateBlueprint(idOrImage: string, fallbackName?: string, customPort?: number): ServiceBlueprint {
+    const existing = this.getBlueprintById(idOrImage);
+    if (existing) return existing;
+    return this.synthesizeBlueprint(idOrImage, fallbackName, customPort);
   }
 
   /**

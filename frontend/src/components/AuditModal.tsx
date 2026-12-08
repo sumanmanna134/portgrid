@@ -311,9 +311,9 @@ export const AuditModal: React.FC<AuditModalProps> = ({
                   {AUDIT_MODAL_STRINGS.title}
                 </h3>
                 <span
-                  className={`text-[10px] font-mono font-bold tracking-wider px-2.5 py-0.5 rounded-md border shrink-0 ${settings.securityProfile === 'BANK_GRADE_STRICT'
+                  className={`text-xs font-medium px-2.5 py-0.5 rounded-md border shrink-0 ${settings.securityProfile === 'BANK_GRADE_STRICT'
                     ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                    : 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                    : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
                     }`}
                 >
                   {settings.securityProfile === 'BANK_GRADE_STRICT'
@@ -361,7 +361,7 @@ export const AuditModal: React.FC<AuditModalProps> = ({
               <UserCheck className="w-3.5 h-3.5 shrink-0" />
               <span>{AUDIT_MODAL_STRINGS.tabGovernance}</span>
               {pendingTickets.length > 0 && (
-                <span className="text-[10px] px-1.5 py-0.2 rounded-md font-bold bg-amber-500/25 text-amber-200 border border-amber-500/35 animate-pulse shrink-0">
+                <span className="text-xs px-1.5 py-0.2 rounded-md font-bold bg-amber-500/25 text-amber-200 border border-amber-500/35 animate-pulse shrink-0">
                   {pendingTickets.length}
                 </span>
               )}
@@ -380,7 +380,7 @@ export const AuditModal: React.FC<AuditModalProps> = ({
             </button>
           </div>
 
-          <div className="text-[11px] font-mono text-slate-400 flex items-center space-x-2 shrink-0 whitespace-nowrap hidden sm:flex">
+          <div className="text-xs font-medium text-slate-400 flex items-center space-x-2 shrink-0 whitespace-nowrap hidden sm:flex">
             <span className="relative flex h-2 w-2 shrink-0">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
@@ -410,11 +410,11 @@ export const AuditModal: React.FC<AuditModalProps> = ({
                         <h4 className="text-sm font-semibold text-white tracking-tight">
                           {AUDIT_MODAL_STRINGS.merkleLedgerTitle}
                         </h4>
-                        <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                        <span className="text-xs font-medium px-2.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                           {verification?.verified ? AUDIT_MODAL_STRINGS.intactBadge : AUDIT_MODAL_STRINGS.tamperBadge}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-300 font-mono mt-0.5">
+                      <p className="text-xs text-slate-300 font-medium mt-0.5">
                         {verification?.message || AUDIT_MODAL_STRINGS.validatingChain}
                       </p>
                     </div>
@@ -433,23 +433,23 @@ export const AuditModal: React.FC<AuditModalProps> = ({
                 {/* Micro Safeguard Badges */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 border-t border-white/[0.06]">
                   <div className="flex items-center space-x-2.5 px-3 py-2 rounded-xl bg-black/40 border border-white/[0.05]">
-                    <Network className="w-4 h-4 text-sky-400 shrink-0" />
+                    <Network className="w-4 h-4 text-emerald-400 shrink-0" />
                     <div className="truncate">
-                      <span className="text-[10px] text-slate-400 block font-mono">{AUDIT_MODAL_STRINGS.networkBoundaryLabel}</span>
+                      <span className="text-xs text-slate-400 block font-medium uppercase tracking-wider">{AUDIT_MODAL_STRINGS.networkBoundaryLabel}</span>
                       <span className="text-xs font-medium text-white truncate">{AUDIT_MODAL_STRINGS.networkBoundaryValue}</span>
                     </div>
                   </div>
                   <div className="flex items-center space-x-2.5 px-3 py-2 rounded-xl bg-black/40 border border-white/[0.05]">
                     <Lock className="w-4 h-4 text-amber-400 shrink-0" />
                     <div className="truncate">
-                      <span className="text-[10px] text-slate-400 block font-mono">{AUDIT_MODAL_STRINGS.storageEncryptionLabel}</span>
+                      <span className="text-xs text-slate-400 block font-medium uppercase tracking-wider">{AUDIT_MODAL_STRINGS.storageEncryptionLabel}</span>
                       <span className="text-xs font-medium text-white truncate">{AUDIT_MODAL_STRINGS.storageEncryptionValue}</span>
                     </div>
                   </div>
                   <div className="flex items-center space-x-2.5 px-3 py-2 rounded-xl bg-black/40 border border-white/[0.05]">
                     <Cpu className="w-4 h-4 text-emerald-400 shrink-0" />
                     <div className="truncate">
-                      <span className="text-[10px] text-slate-400 block font-mono">{AUDIT_MODAL_STRINGS.runtimeIsolationLabel}</span>
+                      <span className="text-xs text-slate-400 block font-medium uppercase tracking-wider">{AUDIT_MODAL_STRINGS.runtimeIsolationLabel}</span>
                       <span className="text-xs font-medium text-white truncate">{AUDIT_MODAL_STRINGS.runtimeIsolationValue}</span>
                     </div>
                   </div>
@@ -490,10 +490,10 @@ export const AuditModal: React.FC<AuditModalProps> = ({
                         placeholder={AUDIT_MODAL_STRINGS.searchPlaceholder}
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        className="w-full bg-black/40 border border-white/[0.08] rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500/50"
+                        className="w-full bg-black/40 border border-white/[0.08] rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-500/50"
                       />
                     </div>
-                    <span className="text-[11px] text-slate-400 font-mono shrink-0">
+                    <span className="text-xs text-slate-400 font-mono shrink-0">
                       {filteredLogs.length}{AUDIT_MODAL_STRINGS.blocksSuffix}
                     </span>
                   </div>
@@ -504,7 +504,7 @@ export const AuditModal: React.FC<AuditModalProps> = ({
                   <div className="p-10 text-center bg-black/30 border border-white/[0.06] rounded-2xl space-y-2 text-slate-400">
                     <FileCheck className="w-8 h-8 mx-auto text-slate-500" />
                     <div className="text-xs font-medium text-white">{AUDIT_MODAL_STRINGS.emptyRecordsTitle}</div>
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-xs text-slate-500">
                       {AUDIT_MODAL_STRINGS.emptyRecordsDesc}
                     </p>
                   </div>
@@ -532,10 +532,10 @@ export const AuditModal: React.FC<AuditModalProps> = ({
                                     }`}
                                 >
                                   {/* Timestamp */}
-                                  <td className="py-2.5 px-4 text-slate-400 whitespace-nowrap text-[11px]">
+                                  <td className="py-2.5 px-4 text-slate-400 whitespace-nowrap text-xs">
                                     <div className="flex items-center space-x-1.5">
                                       {isExpanded ? (
-                                        <ChevronDown className="w-3 h-3 text-sky-400 shrink-0" />
+                                        <ChevronDown className="w-3 h-3 text-emerald-400 shrink-0" />
                                       ) : (
                                         <ChevronRight className="w-3 h-3 text-slate-600 shrink-0" />
                                       )}
@@ -546,15 +546,15 @@ export const AuditModal: React.FC<AuditModalProps> = ({
                                   {/* Action Badge */}
                                   <td className="py-2.5 px-4 whitespace-nowrap">
                                     <span
-                                      className={`px-2.5 py-0.5 rounded-md text-[10px] font-semibold tracking-wide border ${log.action.includes('INSTALL') && !log.action.includes('UNINSTALL')
-                                        ? 'bg-sky-500/15 text-sky-300 border-sky-500/25'
+                                      className={`px-2.5 py-0.5 rounded-md text-xs font-semibold tracking-wide border ${log.action.includes('INSTALL') && !log.action.includes('UNINSTALL')
+                                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/25'
                                         : log.action.includes('UNINSTALL')
                                           ? 'bg-rose-500/15 text-rose-300 border-rose-500/25'
                                           : log.action.includes('START')
                                             ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/25'
                                             : log.action.includes('STOP')
                                               ? 'bg-amber-500/15 text-amber-300 border-amber-500/25'
-                                              : 'bg-sky-500/15 text-sky-300 border-sky-500/25'
+                                              : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/25'
                                         }`}
                                     >
                                       {log.action}
@@ -566,19 +566,19 @@ export const AuditModal: React.FC<AuditModalProps> = ({
                                     <span className="text-white font-medium block truncate">
                                       {log.resource.name || log.resource.id}
                                     </span>
-                                    <span className="text-[10px] text-slate-500 block truncate">
+                                    <span className="text-xs text-slate-500 block truncate">
                                       {log.resource.id}
                                     </span>
                                   </td>
 
                                   {/* Operator / Actor */}
-                                  <td className="py-2.5 px-4 text-slate-300 text-[11px] whitespace-nowrap">
+                                  <td className="py-2.5 px-4 text-slate-300 text-xs whitespace-nowrap">
                                     <div>{log.actor.userId}</div>
-                                    <div className="text-[10px] text-slate-500 font-mono">{log.actor.ipAddress}</div>
+                                    <div className="text-xs text-slate-500 font-mono">{log.actor.ipAddress}</div>
                                   </td>
 
                                   {/* SHA-256 Hash */}
-                                  <td className="py-2.5 px-4 text-emerald-400 text-[11px]">
+                                  <td className="py-2.5 px-4 text-emerald-400 text-xs">
                                     <div
                                       onClick={(e) => {
                                         e.stopPropagation();
@@ -600,21 +600,21 @@ export const AuditModal: React.FC<AuditModalProps> = ({
                                 {/* Expanded Detail Drawer */}
                                 {isExpanded && (
                                   <tr className="bg-black/70 border-b border-white/[0.04]">
-                                    <td colSpan={5} className="p-4 space-y-2 font-mono text-[11px]">
+                                    <td colSpan={5} className="p-4 space-y-2 font-mono text-xs">
                                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-2 border-b border-white/[0.06]">
                                         <div>
-                                          <span className="text-slate-500 block text-[10px]">{AUDIT_MODAL_STRINGS.eventIdLabel}</span>
+                                          <span className="text-slate-500 block text-xs">{AUDIT_MODAL_STRINGS.eventIdLabel}</span>
                                           <span className="text-slate-300 select-all">{log.id}</span>
                                         </div>
                                         <div>
-                                          <span className="text-slate-500 block text-[10px]">{AUDIT_MODAL_STRINGS.prevHashLabel}</span>
+                                          <span className="text-slate-500 block text-xs">{AUDIT_MODAL_STRINGS.prevHashLabel}</span>
                                           <span className="text-slate-400 select-all truncate block">{log.prevHash}</span>
                                         </div>
                                       </div>
 
                                       <div>
-                                        <span className="text-slate-500 block text-[10px]">{AUDIT_MODAL_STRINGS.payloadSignatureLabel}</span>
-                                        <pre className="p-2.5 bg-black/60 rounded-xl border border-white/[0.04] text-[10px] text-sky-300 overflow-x-auto">
+                                        <span className="text-slate-500 block text-xs">{AUDIT_MODAL_STRINGS.payloadSignatureLabel}</span>
+                                        <pre className="p-2.5 bg-black/60 rounded-xl border border-white/[0.04] text-xs text-emerald-300 overflow-x-auto">
                                           {JSON.stringify(log.details, null, 2)}
                                         </pre>
                                       </div>
@@ -640,17 +640,17 @@ export const AuditModal: React.FC<AuditModalProps> = ({
               <div className="bg-white/[0.02] border border-white/[0.07] rounded-xl p-5 sm:p-6 space-y-4">
                 <div className="flex items-center justify-between border-b border-white/[0.06] pb-3.5">
                   <div className="flex items-center space-x-2.5">
-                    <Settings2 className="w-4 h-4 text-sky-400" />
+                    <Settings2 className="w-4 h-4 text-emerald-400" />
                     <div>
                       <h4 className="text-xs font-semibold text-white tracking-tight">
                         {AUDIT_MODAL_STRINGS.fourEyesPolicyTitle}
                       </h4>
-                      <p className="text-[11px] text-slate-400 mt-0.5">
+                      <p className="text-xs text-slate-400 mt-0.5">
                         {AUDIT_MODAL_STRINGS.fourEyesPolicyDesc}
                       </p>
                     </div>
                   </div>
-                  <span className="text-[10px] font-mono text-slate-400 px-2 py-0.5 rounded-md bg-white/[0.04] border border-white/[0.06]">
+                  <span className="text-xs font-mono text-slate-400 px-2 py-0.5 rounded-md bg-white/[0.04] border border-white/[0.06]">
                     {AUDIT_MODAL_STRINGS.policyTag}
                   </span>
                 </div>
@@ -663,12 +663,12 @@ export const AuditModal: React.FC<AuditModalProps> = ({
                   >
                     <div className="pr-4 space-y-1">
                       <div className="flex items-center space-x-2">
-                        <UserCheck className="w-3.5 h-3.5 text-sky-400" />
+                        <UserCheck className="w-3.5 h-3.5 text-emerald-400" />
                         <span className="text-xs font-semibold text-white">
                           {AUDIT_MODAL_STRINGS.makerCheckerTitle}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-400 leading-relaxed">
+                      <p className="text-xs text-slate-400 leading-relaxed">
                         {AUDIT_MODAL_STRINGS.makerCheckerDesc}
                       </p>
                     </div>
@@ -696,13 +696,13 @@ export const AuditModal: React.FC<AuditModalProps> = ({
                           {AUDIT_MODAL_STRINGS.cryptoShreddingTitle}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-400 leading-relaxed">
+                      <p className="text-xs text-slate-400 leading-relaxed">
                         {AUDIT_MODAL_STRINGS.cryptoShreddingDesc}
                       </p>
                     </div>
                     {/* iOS style toggle switch */}
                     <div
-                      className={`w-11 h-6 rounded-full transition-colors flex items-center p-1 shrink-0 ${settings.cryptoShreddingEnabled ? 'bg-sky-500' : 'bg-slate-700'
+                      className={`w-11 h-6 rounded-full transition-colors flex items-center p-1 shrink-0 ${settings.cryptoShreddingEnabled ? 'bg-emerald-500' : 'bg-slate-700'
                         }`}
                     >
                       <div
@@ -721,7 +721,7 @@ export const AuditModal: React.FC<AuditModalProps> = ({
                     <BadgeAlert className="w-4 h-4 text-amber-400" />
                     <span>{AUDIT_MODAL_STRINGS.pendingQueueTitle}</span>
                   </h4>
-                  <span className="text-[11px] font-mono text-slate-400">
+                  <span className="text-xs font-mono text-slate-400">
                     {AUDIT_MODAL_STRINGS.pendingQueueDesc(pendingTickets.length)}
                   </span>
                 </div>
@@ -732,7 +732,7 @@ export const AuditModal: React.FC<AuditModalProps> = ({
                       <CheckCircle2 className="w-5 h-5" />
                     </div>
                     <div className="text-xs font-semibold text-white">{AUDIT_MODAL_STRINGS.queueClearTitle}</div>
-                    <p className="text-[11px] text-slate-400 max-w-sm mx-auto leading-relaxed">
+                    <p className="text-xs text-slate-400 max-w-sm mx-auto leading-relaxed">
                       {AUDIT_MODAL_STRINGS.queueClearDesc}
                     </p>
                   </div>
@@ -752,24 +752,24 @@ export const AuditModal: React.FC<AuditModalProps> = ({
                             <div className="min-w-0">
                               <div className="text-xs font-semibold text-white flex items-center gap-2">
                                 <span className="truncate">{AUDIT_MODAL_STRINGS.actionPrefix} {ticket.action}</span>
-                                <span className="text-[10px] font-mono font-bold text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded-md border border-rose-500/20 shrink-0">
+                                <span className="text-xs font-mono font-bold text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded-md border border-rose-500/20 shrink-0">
                                   {AUDIT_MODAL_STRINGS.highSeverityBadge}
                                 </span>
                               </div>
-                              <p className="text-[11px] text-slate-400 mt-0.5 truncate">
-                                {AUDIT_MODAL_STRINGS.targetPrefix} <strong className="text-white font-medium">{ticket.resource.name}</strong> <span className="font-mono text-[10px] text-slate-500">({ticket.resource.id})</span>
+                              <p className="text-xs text-slate-400 mt-0.5 truncate">
+                                {AUDIT_MODAL_STRINGS.targetPrefix} <strong className="text-white font-medium">{ticket.resource.name}</strong> <span className="font-mono text-xs text-slate-500">({ticket.resource.id})</span>
                               </p>
                             </div>
                           </div>
 
-                          <div className="text-right text-[11px] text-slate-400 font-mono shrink-0">
+                          <div className="text-right text-xs text-slate-400 font-mono shrink-0">
                             <div>{AUDIT_MODAL_STRINGS.makerLabel} <strong className="text-slate-200">{ticket.maker.userId}</strong></div>
-                            <div className="text-[10px] text-slate-500">{ticket.maker.ipAddress} • {new Date(ticket.createdAt).toLocaleTimeString()}</div>
+                            <div className="text-xs text-slate-500">{ticket.maker.ipAddress} • {new Date(ticket.createdAt).toLocaleTimeString()}</div>
                           </div>
                         </div>
 
                         {/* Blast Radius & Payload Details */}
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-white/[0.02] rounded-lg border border-white/[0.04] text-[11px] font-mono">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-white/[0.02] rounded-lg border border-white/[0.04] text-xs font-mono">
                           <div>
                             <span className="text-slate-500 block">{AUDIT_MODAL_STRINGS.blastRadiusLabel}</span>
                             <span className="text-rose-400 font-semibold mt-0.5 block truncate">{AUDIT_MODAL_STRINGS.containerEviction}</span>
@@ -795,7 +795,7 @@ export const AuditModal: React.FC<AuditModalProps> = ({
                             onChange={(e) =>
                               setCheckerComment({ ...checkerComment, [ticket.id]: e.target.value })
                             }
-                            className="flex-1 min-w-0 bg-black/60 border border-white/[0.08] rounded-lg px-3.5 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500/50 transition-colors"
+                            className="flex-1 min-w-0 bg-black/60 border border-white/[0.08] rounded-lg px-3.5 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-500/50 transition-colors"
                           />
 
                           <div className="flex items-center gap-2 shrink-0">
@@ -861,18 +861,18 @@ export const AuditModal: React.FC<AuditModalProps> = ({
                         <tbody className="divide-y divide-white/[0.04] text-slate-300 font-mono">
                           {pastTickets.map((t) => (
                             <tr key={t.id} className="hover:bg-white/[0.02]">
-                              <td className="py-2.5 px-4 text-sky-400 font-semibold font-mono">#{t.id}</td>
+                              <td className="py-2.5 px-4 text-emerald-400 font-semibold font-mono">#{t.id}</td>
                               <td className="py-2.5 px-4 text-slate-300">{t.action}</td>
                               <td className="py-2.5 px-4 text-slate-200">{t.resource.name}</td>
-                              <td className="py-2.5 px-4 text-slate-400 text-[11px]">
+                              <td className="py-2.5 px-4 text-slate-400 text-xs">
                                 {t.maker.userId} / {t.checker?.userId || COMMON_STRINGS.notApplicable}
                               </td>
                               <td className="py-2.5 px-4">
                                 <span
-                                  className={`px-2 py-0.5 rounded text-[10px] font-semibold ${t.status === 'EXECUTED'
+                                  className={`px-2 py-0.5 rounded text-xs font-semibold ${t.status === 'EXECUTED'
                                     ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'
                                     : t.status === 'APPROVED'
-                                      ? 'bg-sky-500/15 text-sky-300 border border-sky-500/25'
+                                      ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'
                                       : 'bg-rose-500/15 text-rose-300 border border-rose-500/25'
                                     }`}
                                 >
@@ -893,8 +893,8 @@ export const AuditModal: React.FC<AuditModalProps> = ({
           {/* TAB 3: FINTECH COMPLIANCE SPECIFICATION */}
           {activeTab === 'compliance' && (
             <div className="space-y-5">
-              <div className="p-4 bg-sky-500/[0.05] border border-sky-500/20 rounded-2xl flex items-center space-x-3">
-                <ShieldCheck className="w-5 h-5 text-sky-400 shrink-0" />
+              <div className="p-4 bg-emerald-500/[0.05] border border-emerald-500/20 rounded-2xl flex items-center space-x-3">
+                <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0" />
                 <div className="text-xs">
                   <div className="font-semibold text-white">{AUDIT_MODAL_STRINGS.baselineTitle}</div>
                   <div className="text-slate-400 mt-0.5">
@@ -907,7 +907,7 @@ export const AuditModal: React.FC<AuditModalProps> = ({
                 <div className="bg-white/[0.02] p-5 rounded-xl border border-white/[0.07] space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-white">{AUDIT_MODAL_STRINGS.pciTitle}</span>
-                    <span className="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                    <span className="text-xs font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
                       {AUDIT_MODAL_STRINGS.compliantBadge}
                     </span>
                   </div>
@@ -919,7 +919,7 @@ export const AuditModal: React.FC<AuditModalProps> = ({
                 <div className="bg-white/[0.02] p-5 rounded-xl border border-white/[0.07] space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-white">{AUDIT_MODAL_STRINGS.nistTitle}</span>
-                    <span className="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                    <span className="text-xs font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
                       {AUDIT_MODAL_STRINGS.compliantBadge}
                     </span>
                   </div>
@@ -931,7 +931,7 @@ export const AuditModal: React.FC<AuditModalProps> = ({
                 <div className="bg-white/[0.02] p-5 rounded-xl border border-white/[0.07] space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-white">{AUDIT_MODAL_STRINGS.ffiecTitle}</span>
-                    <span className="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                    <span className="text-xs font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
                       {AUDIT_MODAL_STRINGS.compliantBadge}
                     </span>
                   </div>
@@ -943,7 +943,7 @@ export const AuditModal: React.FC<AuditModalProps> = ({
                 <div className="bg-white/[0.02] p-5 rounded-xl border border-white/[0.07] space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-white">{AUDIT_MODAL_STRINGS.soc2Title}</span>
-                    <span className="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
+                    <span className="text-xs font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
                       {AUDIT_MODAL_STRINGS.compliantBadge}
                     </span>
                   </div>

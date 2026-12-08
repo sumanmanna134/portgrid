@@ -12,6 +12,8 @@ export interface AuditLogEntry {
     | 'SERVICE_STARTED'
     | 'SERVICE_STOPPED'
     | 'SERVICE_UNINSTALLED'
+    | 'PROJECT_CREATED'
+    | 'PROJECT_DELETED'
     | 'CONFIG_ACCESSED'
     | 'AUDIT_VERIFIED';
   actor: {
@@ -38,13 +40,24 @@ export interface VerificationResult {
   brokenIndex?: number;
 }
 
+const resolveDataDir = (): string => {
+  if (process.env.DATA_DIR) return process.env.DATA_DIR;
+  const candidates = [
+    path.join(process.cwd(), 'data'),
+    path.join(process.cwd(), 'backend', 'data'),
+    path.join(process.cwd(), 'infradock', 'backend', 'data'),
+    path.join(__dirname, '..', '..', 'data'),
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  return path.join(process.cwd(), 'data');
+};
+
 @Injectable()
 export class AuditService {
   private readonly logger = new Logger(AuditService.name);
-  private readonly auditFilePath = path.join(
-    process.env.DATA_DIR || path.join(process.cwd(), 'data'),
-    'audit.log',
-  );
+  private readonly auditFilePath = path.join(resolveDataDir(), 'audit.log');
   private readonly GENESIS_HASH = '0'.repeat(64);
   private lastHash: string = this.GENESIS_HASH;
 

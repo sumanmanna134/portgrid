@@ -5,17 +5,25 @@ import * as crypto from 'crypto';
 import { ApprovalTicket, GovernanceSettings } from './governance.interface';
 import { AuditService } from '../audit/audit.service';
 
+const resolveDataDir = (): string => {
+  if (process.env.DATA_DIR) return process.env.DATA_DIR;
+  const candidates = [
+    path.join(process.cwd(), 'data'),
+    path.join(process.cwd(), 'backend', 'data'),
+    path.join(process.cwd(), 'infradock', 'backend', 'data'),
+    path.join(__dirname, '..', '..', 'data'),
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  return path.join(process.cwd(), 'data');
+};
+
 @Injectable()
 export class GovernanceService {
   private readonly logger = new Logger(GovernanceService.name);
-  private readonly ticketsFilePath = path.join(
-    process.env.DATA_DIR || path.join(process.cwd(), 'data'),
-    'tickets.json',
-  );
-  private readonly settingsFilePath = path.join(
-    process.env.DATA_DIR || path.join(process.cwd(), 'data'),
-    'governance-settings.json',
-  );
+  private readonly ticketsFilePath = path.join(resolveDataDir(), 'tickets.json');
+  private readonly settingsFilePath = path.join(resolveDataDir(), 'governance-settings.json');
   private tickets: Map<string, ApprovalTicket> = new Map();
   private settings: GovernanceSettings = {
     makerCheckerEnabled: true,

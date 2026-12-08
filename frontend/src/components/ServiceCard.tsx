@@ -1,24 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import {
-  ExternalLink,
-  Key,
-  Terminal,
-  Trash2,
-  Cpu,
-  Activity,
-  Network,
-  Database,
-  Layers,
-  Zap,
-  HardDrive,
-  GitBranch,
-  Play,
-  Square,
-  ShieldCheck,
-  ArrowRight,
-} from 'lucide-react';
-import { InstalledServiceInstance, ContainerMetrics } from '../types';
-import { SERVICE_CARD_STRINGS, COMMON_STRINGS } from '../constants/strings';
+import { Activity, Cpu, Database, ExternalLink, Key, Layers, Network, Play, Square, Terminal, Trash2, Zap } from 'lucide-react';
+import type { ContainerMetrics, InstalledServiceInstance } from '../types';
+import { COMMON_STRINGS, SERVICE_CARD_STRINGS } from '../constants/strings';
 
 interface ServiceCardProps {
   service: InstalledServiceInstance;
@@ -30,309 +13,118 @@ interface ServiceCardProps {
   onStart?: (serviceId: string) => void;
 }
 
-const getCategoryIcon = (blueprintId: string) => {
-  if (blueprintId.includes('pg') || blueprintId.includes('postgres'))
-    return <Database className="w-4 h-4 text-emerald-400" />;
-  if (blueprintId.includes('redis'))
-    return <Zap className="w-4 h-4 text-rose-400" />;
-  if (blueprintId.includes('kafka') || blueprintId.includes('rabbit'))
-    return <Layers className="w-4 h-4 text-sky-400" />;
-  if (blueprintId.includes('keycloak'))
-    return <Key className="w-4 h-4 text-amber-400" />;
-  if (blueprintId.includes('jenkins'))
-    return <GitBranch className="w-4 h-4 text-cyan-400" />;
-  return <Database className="w-4 h-4 text-sky-400" />;
+const iconFor = (blueprintId: string): React.ReactNode => {
+  if (blueprintId.includes('redis')) return <Zap className="h-4 w-4 text-rose-500 dark:text-rose-400" aria-hidden="true" />;
+  if (blueprintId.includes('kafka') || blueprintId.includes('rabbit')) return <Layers className="h-4 w-4 text-amber-600 dark:text-amber-300" aria-hidden="true" />;
+  return <Database className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />;
 };
 
-const formatBytes = (bytes: number) => {
-  if (bytes === 0) return COMMON_STRINGS.zeroBytes;
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
+const formatBytes = (bytes: number): string => {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  return `${(bytes / 1024 ** index).toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
 };
 
-const resolveCardConsoleUrl = (url?: string, port?: number) => {
-  if (!port && !url) return '';
-  const currentHost = window.location.hostname || '127.0.0.1';
-  const targetHost = currentHost === 'localhost' ? '127.0.0.1' : currentHost;
-  if (url) {
-    return url.replace('localhost', targetHost);
-  }
-  return `http://${targetHost}:${port}`;
+const consoleUrl = (url?: string, port?: number): string => {
+  if (!url && !port) return '';
+  const host = window.location.hostname === 'localhost' ? '127.0.0.1' : window.location.hostname || '127.0.0.1';
+  return url ? url.replace('localhost', host) : `http://${host}:${port}`;
 };
 
-export const ServiceCard: React.FC<ServiceCardProps> = ({
-  service,
-  onOpenCredentials,
-  onOpenLogs,
-  onOpenTerminalLogs,
-  onUninstall,
-  onStop,
-  onStart,
-}) => {
+export const ServiceCard: React.FC<ServiceCardProps> = ({ service, onOpenCredentials, onOpenLogs, onOpenTerminalLogs, onUninstall, onStop, onStart }) => {
+  const isRunning = service.status === 'RUNNING';
   const [metrics, setMetrics] = useState<ContainerMetrics | null>(null);
 
   useEffect(() => {
-    if (service.status !== 'RUNNING') return;
-
-    let isMounted = true;
-    const fetchMetrics = async () => {
+    if (!isRunning) {
+      setMetrics(null);
+      return undefined;
+    }
+    let active = true;
+    const load = async (): Promise<void> => {
       try {
-        const res = await fetch(`/api/services/${service.id}/metrics`);
-        if (res.ok) {
-          const data = await res.json();
-          if (isMounted && data) {
-            setMetrics(data);
-          }
+        const response = await fetch(`/api/services/${encodeURIComponent(service.id)}/metrics`);
+        if (active && response.ok) {
+          const data: unknown = await response.json();
+          if (data && typeof data === 'object') setMetrics(data as ContainerMetrics);
         }
-      } catch { }
+      } catch {
+        // The card remains usable when the optional metrics endpoint is unavailable.
+      }
     };
-
-    fetchMetrics();
-    const interval = setInterval(fetchMetrics, 3000);
+    void load();
+    const interval = window.setInterval(() => void load(), 5000);
     return () => {
-      isMounted = false;
-      clearInterval(interval);
+      active = false;
+      window.clearInterval(interval);
     };
-  }, [service.id, service.status]);
+  }, [isRunning, service.id]);
 
-  const isRunning = service.status === 'RUNNING';
+  const openLogs = (): void => {
+    if (isRunning && onOpenTerminalLogs) onOpenTerminalLogs(service);
+    else onOpenLogs(service);
+  };
 
   return (
-    <div className="glass-surface glass-surface-hover rounded-xl p-5 shadow-sm flex flex-col justify-between transition-all duration-150 border border-white/[0.08]">
-      <div>
-        {/* Card Header */}
-        <div className="flex items-start justify-between mb-3.5">
-          <div className="flex items-center space-x-3">
-            <div className="p-2.5 rounded-xl bg-white/[0.05] border border-white/[0.08] shadow-inner">
-              {getCategoryIcon(service.blueprintId)}
+    <article className="group rounded-xl border border-[var(--border-card)] bg-[var(--bg-card)] p-3.5 transition-colors hover:border-emerald-500/30">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--bg-input)]">{iconFor(service.blueprintId)}</span>
+          <div className="min-w-0">
+            <h3 className="truncate text-sm font-semibold text-[var(--text-main)]" title={service.name}>
+              {service.name}
+            </h3>
+            <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs font-semibold">
+              {service.ports && service.ports.length > 0 ? (
+                service.ports.map((p, idx) => (
+                  <span
+                    key={idx}
+                    className={`px-1.5 py-0.5 rounded border font-mono text-xs ${
+                      p.isUi
+                        ? 'border-cyan-500/30 bg-cyan-500/10 text-cyan-600 dark:text-cyan-400'
+                        : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                    }`}
+                    title={`${p.name || (p.isUi ? 'UI Console' : 'Service')}: localhost:${p.hostPort} -> container:${p.containerPort}`}
+                  >
+                    :{p.hostPort}{p.name ? ` (${p.name})` : ''}
+                  </span>
+                ))
+              ) : (
+                <p className="truncate text-xs font-semibold text-[var(--text-muted)]">
+                  <span className="text-emerald-600 dark:text-emerald-400 font-mono">:{service.enginePort}</span>
+                  {service.uiPort && service.uiPort !== service.enginePort ? (
+                    <span className="font-mono text-cyan-600 dark:text-cyan-400"> · UI :{service.uiPort}</span>
+                  ) : null}
+                </p>
+              )}
             </div>
-            <div>
-              <h4 className="font-semibold text-white text-[15px] tracking-tight leading-snug">
-                {service.name}
-              </h4>
-              <div className="flex items-center space-x-1.5 mt-0.5 text-[11px] font-mono text-slate-400">
-                <span>
-                  {COMMON_STRINGS.port} <strong className="text-sky-400 font-semibold">{service.enginePort}</strong>
-                </span>
-                {service.uiPort && service.uiPort !== service.enginePort && (
-                  <>
-                    <span className="text-slate-600">•</span>
-                    <span>
-                      {COMMON_STRINGS.ui} <strong className="text-emerald-400 font-semibold">{service.uiPort}</strong>
-                    </span>
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Status Indicator & Power Toggle */}
-          <div className="flex items-center space-x-2">
-            {isRunning ? (
-              <button
-                onClick={() => onStop(service.id)}
-                className="px-2 py-0.5 rounded-lg bg-white/[0.04] hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 text-[10px] font-medium flex items-center gap-1 border border-white/[0.08] hover:border-rose-500/20 transition-all"
-                title={SERVICE_CARD_STRINGS.stopTooltip}
-              >
-                <Square className="w-2.5 h-2.5 fill-current" />
-                <span>{COMMON_STRINGS.stop}</span>
-              </button>
-            ) : onStart ? (
-              <button
-                onClick={() => onStart(service.id)}
-                className="px-2 py-0.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-[10px] font-medium flex items-center gap-1 border border-emerald-500/30 transition-all shadow-sm"
-                title={SERVICE_CARD_STRINGS.startTooltip}
-              >
-                <Play className="w-2.5 h-2.5 fill-emerald-300" />
-                <span>{COMMON_STRINGS.start}</span>
-              </button>
-            ) : null}
-
-            <span
-              className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium tracking-tight ${
-                isRunning
-                  ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                  : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
-              }`}
-            >
-              <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  isRunning ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]' : 'bg-rose-400'
-                }`}
-              ></span>
-              <span>{isRunning ? COMMON_STRINGS.live : COMMON_STRINGS.offline}</span>
-            </span>
           </div>
         </div>
-
-        {/* Companion Web UI Quick Action */}
-        {service.uiUrl && (
-          <div className="mb-4">
-            {isRunning ? (
-              <a
-                href={resolveCardConsoleUrl(service.uiUrl, service.uiPort)}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) => {
-                  e.preventDefault();
-                  const targetUrl = resolveCardConsoleUrl(service.uiUrl, service.uiPort);
-                  window.open(targetUrl, '_blank', 'noopener,noreferrer');
-                }}
-                className="w-full py-2 px-3.5 bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-transparent hover:from-emerald-500/15 hover:via-teal-500/15 border border-emerald-500/20 rounded-xl flex items-center justify-between text-xs font-medium text-emerald-300 transition-all group"
-              >
-                <span className="flex items-center gap-1.5">
-                  <ExternalLink className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>{SERVICE_CARD_STRINGS.openWebConsole}</span>
-                </span>
-                <span className="font-mono text-[11px] text-emerald-400/90 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
-                  <span>{resolveCardConsoleUrl(service.uiUrl, service.uiPort).replace('http://', '')}</span>
-                  <ExternalLink className="w-3 h-3 text-emerald-400/80" />
-                </span>
-              </a>
-            ) : (
-              <div
-                className="w-full py-2 px-3.5 bg-white/[0.02] border border-white/[0.05] rounded-xl flex items-center justify-between text-xs font-normal text-slate-500 cursor-not-allowed opacity-60"
-                title={SERVICE_CARD_STRINGS.offlineTooltip}
-              >
-                <span className="flex items-center gap-1.5">
-                  <ExternalLink className="w-3.5 h-3.5 text-slate-600" />
-                  <span>{SERVICE_CARD_STRINGS.companionConsoleOffline}</span>
-                </span>
-                <span className="font-mono text-[10px] text-slate-500">
-                  {SERVICE_CARD_STRINGS.offlineStatus}
-                </span>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Live Terminal Streaming Log Button (Active Services) */}
-        {isRunning && onOpenTerminalLogs && (
-          <div className="mb-4">
-            <button
-              onClick={() => onOpenTerminalLogs(service)}
-              className="w-full py-2 px-3.5 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/25 rounded-xl flex items-center justify-between text-xs font-medium text-sky-300 transition-all group shadow-sm active:scale-[0.99]"
-              title={SERVICE_CARD_STRINGS.liveTerminalTooltip}
-            >
-              <span className="flex items-center gap-2">
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sky-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-sky-500"></span>
-                </span>
-                <Terminal className="w-3.5 h-3.5 text-sky-400" />
-                <span className="font-semibold">{SERVICE_CARD_STRINGS.liveTerminalLogs}</span>
-              </span>
-              <span className="font-mono text-[11px] text-sky-400/90 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
-                <span>Stream</span>
-                <ArrowRight className="w-3 h-3 text-sky-400" />
-              </span>
-            </button>
-          </div>
-        )}
-
-        {/* Google / Apple Activity Telemetry Panel */}
-        <div className="bg-black/40 p-3.5 rounded-xl border border-white/[0.05] mb-4 space-y-2.5 text-xs">
-          {/* CPU Metric with gauge bar */}
-          <div>
-            <div className="flex items-center justify-between text-[11px] mb-1">
-              <span className="text-slate-400 flex items-center gap-1.5">
-                <Cpu className="w-3.5 h-3.5 text-sky-400" /> {COMMON_STRINGS.cpuUsage}
-              </span>
-              <span className="font-mono font-medium text-slate-200">
-                {metrics ? `${metrics.cpuPercent}%` : isRunning ? COMMON_STRINGS.measuring : COMMON_STRINGS.zeroPercent}
-              </span>
-            </div>
-            <div className="w-full bg-white/[0.06] rounded-full h-1 overflow-hidden">
-              <div
-                className="bg-sky-400 h-1 rounded-full transition-all duration-500"
-                style={{ width: `${Math.min(100, Math.max(2, metrics?.cpuPercent || 0))}%` }}
-              ></div>
-            </div>
-          </div>
-
-          {/* Memory Metric with gauge bar */}
-          <div>
-            <div className="flex items-center justify-between text-[11px] mb-1">
-              <span className="text-slate-400 flex items-center gap-1.5">
-                <Activity className="w-3.5 h-3.5 text-amber-400" /> {COMMON_STRINGS.memory}
-              </span>
-              <span className="font-mono font-medium text-slate-200">
-                {metrics
-                  ? `${formatBytes(metrics.memoryUsageBytes)} (${metrics.memoryPercent}%)`
-                  : isRunning
-                  ? COMMON_STRINGS.measuring
-                  : COMMON_STRINGS.zeroMb}
-              </span>
-            </div>
-            <div className="w-full bg-white/[0.06] rounded-full h-1 overflow-hidden">
-              <div
-                className="bg-amber-400 h-1 rounded-full transition-all duration-500"
-                style={{ width: `${Math.min(100, Math.max(2, metrics?.memoryPercent || 0))}%` }}
-              ></div>
-            </div>
-          </div>
-
-          {/* Network Throughput */}
-          <div className="flex items-center justify-between pt-1 border-t border-white/[0.04] text-[11px]">
-            <span className="text-slate-400 flex items-center gap-1.5">
-              <Network className="w-3.5 h-3.5 text-cyan-400" /> {COMMON_STRINGS.network}
-            </span>
-            <span className="font-mono text-slate-300">
-              {metrics
-                ? `Rx ${formatBytes(metrics.networkRxBytes)}  Tx ${formatBytes(metrics.networkTxBytes)}`
-                : COMMON_STRINGS.zeroBytes}
-            </span>
-          </div>
-
-          {/* Storage Volume */}
-          {service.volumes && service.volumes.length > 0 && (
-            <div className="flex items-center justify-between text-[11px] text-slate-500">
-              <span className="flex items-center gap-1.5">
-                <HardDrive className="w-3.5 h-3.5 text-slate-500" /> {COMMON_STRINGS.storage}
-              </span>
-              <span className="font-mono text-slate-400 truncate max-w-[170px]">
-                {service.volumes[0]}
-              </span>
-            </div>
-          )}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold ${isRunning ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'border-[var(--border-main)] bg-[var(--bg-input)] text-[var(--text-muted)]'}`}><span className={`h-1.5 w-1.5 rounded-full ${isRunning ? 'bg-emerald-500 dark:bg-emerald-400' : 'bg-[var(--text-muted)]'}`} />{isRunning ? COMMON_STRINGS.live : COMMON_STRINGS.offline}</span>
+          {isRunning ? <button type="button" onClick={() => onStop(service.id)} className="rounded-md p-1.5 text-[var(--text-muted)] hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-300" title={SERVICE_CARD_STRINGS.stopTooltip} aria-label={`Stop ${service.name}`}><Square className="h-3 w-3 fill-current" aria-hidden="true" /></button> : onStart ? <button type="button" onClick={() => onStart(service.id)} className="rounded-md p-1.5 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10" title={SERVICE_CARD_STRINGS.startTooltip} aria-label={`Start ${service.name}`}><Play className="h-3 w-3 fill-current" aria-hidden="true" /></button> : null}
         </div>
       </div>
 
-      {/* Control Actions Toolbar */}
-      <div className="grid grid-cols-4 gap-2 pt-2 border-t border-white/[0.06]">
-        <button
-          onClick={() => onOpenCredentials(service)}
-          className="col-span-2 py-2 px-3 bg-white/[0.04] hover:bg-white/[0.08] text-sky-300 hover:text-white rounded-lg text-xs font-medium flex items-center justify-center space-x-1.5 transition-all border border-white/[0.06] active:scale-[0.98]"
-        >
-          <Key className="w-3.5 h-3.5" />
-          <span>{SERVICE_CARD_STRINGS.configAndKeys}</span>
-        </button>
-
-        <button
-          onClick={() =>
-            onOpenTerminalLogs && isRunning ? onOpenTerminalLogs(service) : onOpenLogs(service)
-          }
-          className="py-2 px-2 bg-white/[0.03] hover:bg-white/[0.06] text-slate-300 hover:text-white rounded-lg text-xs font-medium flex items-center justify-center space-x-1 transition-all border border-white/[0.05]"
-          title={
-            isRunning ? SERVICE_CARD_STRINGS.liveTerminalTooltip : SERVICE_CARD_STRINGS.logsTooltip
-          }
-        >
-          <Terminal className="w-3.5 h-3.5" />
-          <span>{SERVICE_CARD_STRINGS.logs}</span>
-        </button>
-
-        <button
-          onClick={() => onUninstall(service)}
-          className="py-2 px-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 rounded-lg text-xs font-medium flex items-center justify-center space-x-1 transition-all border border-rose-500/20"
-          title={SERVICE_CARD_STRINGS.deleteTooltip}
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-          <span>{SERVICE_CARD_STRINGS.delete}</span>
-        </button>
+      {/* Docker Container & Project Group Badge */}
+      <div className="mt-2.5 flex items-center justify-between text-xs text-[var(--text-muted)] font-mono bg-[var(--bg-input)] px-2.5 py-1 rounded-lg border border-[var(--border-main)]">
+        <span className="flex items-center gap-1.5 truncate max-w-[210px]" title={service.engineContainerName || service.engineContainerId || 'container'}>
+          <span>🐳</span>
+          <span className="truncate">{service.engineContainerName || service.engineContainerId?.substring(0, 16)}</span>
+        </span>
+        <span className="shrink-0 text-emerald-600 dark:text-emerald-400 font-sans font-semibold text-xs px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20">
+          {service.projectId || 'default-project'}
+        </span>
       </div>
-    </div>
+
+      {service.uiUrl && <a href={consoleUrl(service.uiUrl, service.uiPort)} target="_blank" rel="noopener noreferrer" className="mt-3 flex items-center justify-between rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-2.5 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:border-emerald-400/40"><span className="flex items-center gap-1.5"><ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />Admin console</span><span className="max-w-[150px] truncate font-semibold">{isRunning ? consoleUrl(service.uiUrl, service.uiPort).replace(/^https?:\/\//, '') : 'Offline'}</span></a>}
+
+      <div className="mt-3 grid grid-cols-3 gap-2 rounded-lg border border-[var(--border-main)] bg-[var(--bg-input)] p-2.5"><Telemetry label="CPU" value={metrics ? `${metrics.cpuPercent.toFixed(1)}%` : isRunning ? '—' : '0%'} icon={<Cpu className="h-3 w-3" aria-hidden="true" />} /><Telemetry label="RAM" value={metrics ? formatBytes(metrics.memoryUsageBytes) : isRunning ? '—' : '0 B'} icon={<Activity className="h-3 w-3" aria-hidden="true" />} /><Telemetry label="NET" value={metrics ? `↓${formatBytes(metrics.networkRxBytes)}` : isRunning ? '—' : '0 B'} icon={<Network className="h-3 w-3" aria-hidden="true" />} /></div>
+
+      <div className="mt-3 flex items-center gap-1.5 border-t border-[var(--border-main)] pt-3"><button type="button" onClick={openLogs} className="inline-flex min-h-8 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-main)] bg-[var(--bg-input)] px-2 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-main)]"><Terminal className="h-3.5 w-3.5" aria-hidden="true" />Logs</button><button type="button" onClick={() => onOpenCredentials(service)} className="inline-flex min-h-8 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-main)] bg-[var(--bg-input)] px-2 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-main)]"><Key className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />Env</button><button type="button" onClick={() => onUninstall(service)} className="inline-flex min-h-8 w-8 items-center justify-center rounded-lg border border-rose-500/20 bg-rose-500/5 text-rose-600 dark:text-rose-300 hover:bg-rose-500/10" title={SERVICE_CARD_STRINGS.deleteTooltip} aria-label={`Remove ${service.name}`}><Trash2 className="h-3.5 w-3.5" aria-hidden="true" /></button></div>
+    </article>
   );
 };
 
+const Telemetry: React.FC<{ label: string; value: string; icon: React.ReactNode }> = ({ label, value, icon }) => <div className="min-w-0"><div className="flex items-center gap-1 text-xs font-semibold text-[var(--text-muted)]">{icon}<span>{label}</span></div><p className="mt-1 truncate text-xs font-semibold tabular-nums text-[var(--text-main)]">{value}</p></div>;

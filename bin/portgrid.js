@@ -19,7 +19,7 @@ const http = require('http');
 const https = require('https');
 const net = require('net');
 
-let CLI_VERSION = '1.2.5';
+let CLI_VERSION = '1.2.6-beta';
 try {
   const pkgPath = path.join(__dirname, '..', 'package.json');
   if (fs.existsSync(pkgPath)) {
@@ -127,53 +127,54 @@ function printHelp() {
   printBanner();
   console.log(`${colors.bold}USAGE:${colors.reset}`);
   console.log(`  portgrid <command> [arguments] [options]  (alias: postgrid <command>)\n`);
-  console.log(`${colors.bold}PRIMARY LIFECYCLE COMMANDS:${colors.reset}`);
-  console.log(`  up, start                    Launch PortGrid orchestrator & open Web Console`);
-  console.log(`  down                         Gracefully stop orchestrator & all managed services`);
-  console.log(`  restart                      Restart the PortGrid orchestrator container`);
-  console.log(`  ps, status                   List orchestrator and all active service enclaves`);
-  console.log(`  env [dev|qa|prod]            View or set active environment (dev, qa, prod)`);
-  console.log(`  doctor                       Audit system prerequisites, Docker socket, and RAM\n`);
-  console.log(`${colors.bold}SERVICE ORCHESTRATION COMMANDS:${colors.reset}`);
-  console.log(`  catalog, blueprints          Browse available service blueprints`);
-  console.log(`  deploy <blueprint-id>        Provision a service (e.g. postgres, redis, kafka)`);
+  console.log(`${colors.bold}PROJECT & CONFIG COMMANDS (GCP-STYLE):${colors.reset}`);
+  console.log(`  config set project <id>      Bind active project ID (writes ~/.portgrid/config.json or --local)`);
+  console.log(`  config set workspace <id>    Bind active workspace ID (default: personal)`);
+  console.log(`  config list                  Show active project & workspace configuration`);
+  console.log(`  project list                 List projects in active workspace`);
+  console.log(`  project create <name>        Create a new isolated project (--use to switch to it)`);
+  console.log(`  project use <project-id>     Switch active project context`);
+  console.log(`  project current              Print current project & workspace\n`);
+  console.log(`${colors.bold}COMPOSE & SERVICE DEPLOYMENT:${colors.reset}`);
+  console.log(`  <folder> deploy -d           Deploy all compose files in <folder> into active project`);
+  console.log(`  compose deploy <folder> -d   Deploy all compose files in <folder> into active project`);
+  console.log(`  deploy <blueprint|folder>    Provision a blueprint OR deploy a compose folder`);
+  console.log(`  ps, status                   List services in active project (--all-projects for all)`);
+  console.log(`  env <service-id|dev|qa|prod> View project-specific service .env vars, or set CLI env`);
   console.log(`  stop <service-id>            Stop a running service container`);
   console.log(`  start <service-id>           Start a stopped service container`);
   console.log(`  rm <service-id>              Uninstall a service and release its resources`);
   console.log(`  logs [service-id]            Stream stdout/stderr logs (orchestrator or service)\n`);
-  console.log(`${colors.bold}SECURITY & AUDIT COMMANDS:${colors.reset}`);
+  console.log(`${colors.bold}LIFECYCLE & SECURITY:${colors.reset}`);
+  console.log(`  up, start                    Launch PortGrid orchestrator & open Web Console`);
+  console.log(`  down                         Gracefully stop orchestrator & all managed services`);
+  console.log(`  restart                      Restart the PortGrid orchestrator container`);
+  console.log(`  catalog, blueprints          Browse available service blueprints`);
   console.log(`  audit [verify]               Verify cryptographic SHA-256 Merkle chain integrity`);
-  console.log(`  vault [status|rekey]         Inspect FIPS 140-2 AES-256 vault or rotate keys`);
+  console.log(`  vault [status|rekey|export]  Inspect AES-256 vault, rotate keys, or export .env`);
+  console.log(`  doctor                       Audit system prerequisites, Docker socket, and RAM`);
   console.log(`  open [service-id]            Open web console or companion UI in default browser`);
   console.log(`  update                       Check for updates and refresh container image`);
   console.log(`  destroy                      Hard purge container and persistent volume`);
   console.log(`  version, -v                  Display CLI version\n`);
   console.log(`${colors.bold}COMMON OPTIONS:${colors.reset}`);
+  console.log(`  --project, -p <id>           Target project ID (overrides configured active project)`);
+  console.log(`  --workspace <id>             Target workspace ID (default: personal)`);
+  console.log(`  -d, --detach                 Deploy compose stack in detached mode`);
+  console.log(`  --local                      Save project binding to ./.portgrid/config.json in repo`);
   console.log(`  --env <dev|qa|prod>          Target deployment environment (default: prod)`);
-  console.log(`  --dev                        Shortcut for --env dev (image: mannasuman134/postgrid:dev)`);
-  console.log(`  --qa                         Shortcut for --env qa (image: mannasuman134/postgrid:qa)`);
-  console.log(`  --prod                       Shortcut for --env prod (image: mannasuman134/postgrid:latest)`);
-  console.log(`  --port, --ui-port <number>   Host port for PortGrid UI (default: 3000)`);
+  console.log(`  --port, --ui-port <number>   Host port for PortGrid UI/API (auto-detects 4000/3000)`);
   console.log(`  --bind <address>             Loopback binding interface (default: 127.0.0.1)`);
   console.log(`  --json                       Format command output as structured JSON`);
-  console.log(`  --watch, -w                  Continuously refresh display (for ps)`);
-  console.log(`  --follow, -f                 Follow log output stream`);
-  console.log(`  --tail <number>              Number of lines to show from log tail (default: 100)`);
-  console.log(`  --purge                      Crypto-shred and wipe storage volumes on teardown`);
-  console.log(`  --dry-run                    Simulate command execution without mutations`);
-  console.log(`  --no-open                    Do not launch browser window automatically`);
+  console.log(`  --all-projects               Include services from all projects (with ps)`);
   console.log(`  --help, -h                   Show this help reference\n`);
   console.log(`${colors.bold}EXAMPLES:${colors.reset}`);
-  console.log(`  $ portgrid up                                   # Launch PortGrid in prod mode`);
-  console.log(`  $ portgrid up --dev                             # Launch dev container (:dev)`);
-  console.log(`  $ portgrid up --qa                              # Launch QA container (:qa)`);
-  console.log(`  $ portgrid env qa                               # Set default environment to QA`);
-  console.log(`  $ portgrid ps                                   # View all active services & ports`);
-  console.log(`  $ portgrid deploy postgres                      # Deploy PostgreSQL 16 + pgAdmin`);
-  console.log(`  $ portgrid deploy redis                         # Deploy Redis Stack + Insight`);
-  console.log(`  $ portgrid logs mongodb                         # Stream live logs for MongoDB`);
-  console.log(`  $ portgrid audit verify                         # Validate Merkle ledger proof`);
-  console.log(`  $ portgrid down                                 # Gracefully stop everything\n`);
+  console.log(`  $ portgrid config set project pfos              # Set active project (like gcloud)`);
+  console.log(`  $ portgrid ./compose deploy -d                  # Deploy all *.yml in ./compose to pfos`);
+  console.log(`  $ portgrid compose_folder deploy -d             # Same shorthand compose folder deploy`);
+  console.log(`  $ portgrid ps                                   # View services strictly inside active project`);
+  console.log(`  $ portgrid env redis-13d7b9                     # Print service .env for active project`);
+  console.log(`  $ portgrid project use payments-core            # Switch active project context\n`);
 }
 
 /**
@@ -365,58 +366,185 @@ function openBrowser(targetUrl) {
 }
 
 /**
- * HTTP Client for PortGrid Orchestrator REST API
+ * HTTP Client for PortGrid Orchestrator REST API (auto-detects local dev :4000 or container :3000)
  */
+let cachedApiPort = null;
+
+async function resolveApiPort(options = {}) {
+  if (options.apiPort) return options.apiPort;
+  if (options.port) return options.port;
+  if (process.env.PORTGRID_API_PORT) return parseInt(process.env.PORTGRID_API_PORT, 10);
+  if (cachedApiPort) return cachedApiPort;
+
+  const host = options.bind || DEFAULT_BIND;
+  const candidates = [4000, 3000];
+  for (const port of candidates) {
+    try {
+      const ok = await new Promise((resolve) => {
+        const req = http.get(
+          { hostname: host, port, path: '/api/projects', timeout: 1000 },
+          (res) => {
+            res.resume();
+            resolve(res.statusCode >= 200 && res.statusCode < 500);
+          },
+        );
+        req.on('error', () => resolve(false));
+        req.on('timeout', () => {
+          req.destroy();
+          resolve(false);
+        });
+      });
+      if (ok) {
+        cachedApiPort = port;
+        return port;
+      }
+    } catch (_) {}
+  }
+  return DEFAULT_PORT;
+}
+
 function apiRequest(method, endpoint, body = null, options = {}) {
   const host = options.bind || DEFAULT_BIND;
-  const port = options.port || DEFAULT_PORT;
   const timeoutMs = options.timeout || 4000;
 
-  return new Promise((resolve, reject) => {
-    const reqOptions = {
-      hostname: host,
-      port: port,
-      path: endpoint,
-      method: method,
-      timeout: timeoutMs,
-      headers: {
-        'Accept': 'application/json',
-      },
-    };
+  return resolveApiPort(options).then(
+    (port) =>
+      new Promise((resolve, reject) => {
+        const reqOptions = {
+          hostname: host,
+          port: port,
+          path: endpoint,
+          method: method,
+          timeout: timeoutMs,
+          headers: {
+            Accept: 'application/json',
+          },
+        };
 
-    let payload = null;
-    if (body !== null) {
-      payload = typeof body === 'string' ? body : JSON.stringify(body);
-      reqOptions.headers['Content-Type'] = 'application/json';
-      reqOptions.headers['Content-Length'] = Buffer.byteLength(payload);
+        let payload = null;
+        if (body !== null) {
+          payload = typeof body === 'string' ? body : JSON.stringify(body);
+          reqOptions.headers['Content-Type'] = 'application/json';
+          reqOptions.headers['Content-Length'] = Buffer.byteLength(payload);
+        }
+
+        const req = http.request(reqOptions, (res) => {
+          let data = '';
+          res.on('data', (chunk) => {
+            data += chunk;
+          });
+          res.on('end', () => {
+            let parsed = data;
+            try {
+              parsed = JSON.parse(data);
+            } catch (_) {}
+            resolve({ status: res.statusCode, data: parsed });
+          });
+        });
+
+        req.on('timeout', () => {
+          req.destroy();
+          reject(new Error(`API request to ${endpoint} timed out`));
+        });
+
+        req.on('error', (err) => {
+          reject(err);
+        });
+
+        if (payload) {
+          req.write(payload);
+        }
+        req.end();
+      }),
+  );
+}
+
+// =========================================================================
+// GCP-STYLE PROJECT & WORKSPACE CLI CONFIG (.portgrid/config.json / ~/.portgrid)
+// =========================================================================
+
+function findLocalConfigPath(startDir = process.cwd()) {
+  let dir = startDir;
+  for (let i = 0; i < 6; i++) {
+    const candidate = path.join(dir, '.portgrid', 'config.json');
+    if (fs.existsSync(candidate)) return candidate;
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return null;
+}
+
+function getGlobalConfigPath() {
+  return path.join(os.homedir(), '.portgrid', 'config.json');
+}
+
+function readJsonSafe(filePath) {
+  try {
+    if (filePath && fs.existsSync(filePath)) {
+      return JSON.parse(fs.readFileSync(filePath, 'utf8'));
     }
+  } catch (_) {}
+  return {};
+}
 
-    const req = http.request(reqOptions, (res) => {
-      let data = '';
-      res.on('data', (chunk) => { data += chunk; });
-      res.on('end', () => {
-        let parsed = data;
-        try {
-          parsed = JSON.parse(data);
-        } catch (_) {}
-        resolve({ status: res.statusCode, data: parsed });
-      });
-    });
+function loadCliContext(options = {}) {
+  const globalCfg = readJsonSafe(getGlobalConfigPath());
+  const localPath = findLocalConfigPath();
+  const localCfg = localPath ? readJsonSafe(localPath) : {};
 
-    req.on('timeout', () => {
-      req.destroy();
-      reject(new Error(`API request to ${endpoint} timed out`));
-    });
+  return {
+    projectId: options.project || process.env.PORTGRID_PROJECT || localCfg.projectId || globalCfg.projectId || null,
+    workspaceId:
+      options.workspace ||
+      process.env.PORTGRID_WORKSPACE ||
+      localCfg.workspaceId ||
+      globalCfg.workspaceId ||
+      'personal',
+    source: options.project
+      ? '--project flag'
+      : localCfg.projectId
+        ? localPath
+        : globalCfg.projectId
+          ? getGlobalConfigPath()
+          : 'none',
+  };
+}
 
-    req.on('error', (err) => {
-      reject(err);
-    });
+function saveCliContext(updates, useLocal = false) {
+  const targetPath = useLocal
+    ? path.join(process.cwd(), '.portgrid', 'config.json')
+    : getGlobalConfigPath();
+  const dir = path.dirname(targetPath);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  }
+  const existing = readJsonSafe(targetPath);
+  const next = { ...existing, ...updates, updatedAt: new Date().toISOString() };
+  fs.writeFileSync(targetPath, JSON.stringify(next, null, 2), { mode: 0o600 });
+  return { targetPath, config: next };
+}
 
-    if (payload) {
-      req.write(payload);
-    }
-    req.end();
-  });
+function sanitizeSlug(str) {
+  return (
+    String(str || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '') || 'default-project'
+  );
+}
+
+async function ensureApiOnline(options = {}) {
+  try {
+    const res = await apiRequest('GET', '/api/projects', null, { ...options, timeout: 1500 });
+    if (res.status >= 200 && res.status < 500) return true;
+  } catch (_) {}
+
+  warn('PortGrid orchestrator API is not reachable on ports 4000 or 3000.');
+  info('Start it with `./start-dev.sh` or `portgrid up`, then retry.');
+  return false;
 }
 
 /**
@@ -559,37 +687,48 @@ async function renderStatus(options = {}) {
     };
   }
 
-  // 2. Fetch Services from API if orchestrator is online
-  let apiServices = null;
-  if (orchestratorInfo && orchestratorInfo.status === 'RUNNING') {
-    try {
-      const res = await apiRequest('GET', '/api/services', null, {
-        bind: options.bind || DEFAULT_BIND,
-        port: options.port || DEFAULT_PORT,
-        timeout: 2500,
-      });
-      if (res.status === 200 && Array.isArray(res.data)) {
-        apiServices = res.data;
-      }
-    } catch (_) {
-      // API warming up or unreachable
-    }
-  }
+  const ctx = loadCliContext(options);
 
-  // 3. Fallback: inspect raw docker containers with name=portgrid
+  // 2. Fetch Services from live PortGrid API (works for both Docker and local dev)
+  let apiServices = null;
+  let apiOnline = false;
+  try {
+    const projectQuery = !options.allProjects && ctx.projectId
+      ? `&projectId=${encodeURIComponent(ctx.projectId)}`
+      : '';
+    const res = await apiRequest(
+      'GET',
+      `/api/services?workspaceId=${encodeURIComponent(ctx.workspaceId)}${projectQuery}`,
+      null,
+      {
+        bind: options.bind || DEFAULT_BIND,
+        port: options.port,
+        timeout: 2500,
+      },
+    );
+    if (res.status === 200 && Array.isArray(res.data)) {
+      apiServices = res.data;
+      apiOnline = true;
+    }
+  } catch (_) {}
+
+  // 3. Fallback: inspect raw docker containers with portgrid labels/names
   const rawDockerContainers = [];
   const dockerList = execDocker([
     'ps',
     '-a',
-    '--filter', 'name=portgrid',
-    '--format', '{{.ID}}|{{.Names}}|{{.Status}}|{{.Ports}}|{{.Image}}',
+    '--filter', 'label=portgrid.managed=true',
+    '--format', '{{.ID}}|{{.Names}}|{{.Status}}|{{.Ports}}|{{.Image}}|{{.Label "com.docker.compose.project"}}',
   ]);
 
   if (dockerList.status === 0 && dockerList.stdout.trim()) {
     const lines = dockerList.stdout.trim().split('\n');
     for (const line of lines) {
-      const [cid, name, status, ports, image] = line.split('|');
+      const [cid, name, status, ports, image, proj] = line.split('|');
       if (name !== DEFAULT_CONTAINER) {
+        if (!options.allProjects && ctx.projectId && proj && proj !== sanitizeSlug(ctx.projectId)) {
+          continue;
+        }
         rawDockerContainers.push({
           containerId: cid,
           name: name,
@@ -597,6 +736,7 @@ async function renderStatus(options = {}) {
           rawStatus: status,
           ports: ports,
           image: image,
+          projectId: proj || '-',
         });
       }
     }
@@ -605,7 +745,8 @@ async function renderStatus(options = {}) {
   // JSON OUTPUT MODE
   if (isJson) {
     const output = {
-      orchestrator: orchestratorInfo || { status: 'OFFLINE', message: 'Not deployed' },
+      context: ctx,
+      orchestrator: orchestratorInfo || { status: apiOnline ? 'LOCAL_DEV_ONLINE' : 'OFFLINE' },
       services: apiServices || rawDockerContainers,
       timestamp: new Date().toISOString(),
     };
@@ -615,73 +756,58 @@ async function renderStatus(options = {}) {
 
   // CLI PRETTY TERMINAL MODE
   printBanner();
-  console.log(`${colors.bold}PORTGRID ORCHESTRATOR STATUS:${colors.reset}\n`);
+  console.log(`${colors.bold}GCP-STYLE ACTIVE PROJECT CONTEXT:${colors.reset}\n`);
+  console.log(`  Active Project:  ${ctx.projectId ? `${colors.cyan}${colors.bold}${ctx.projectId}${colors.reset}` : `${colors.yellow}(not set - run 'portgrid config set project <id>')${colors.reset}`}`);
+  console.log(`  Workspace:       ${ctx.workspaceId}`);
+  console.log(`  Orchestrator:    ${apiOnline ? `${colors.green}[ONLINE] PortGrid API active${colors.reset}` : orchestratorInfo ? `${colors.green}[${orchestratorInfo.status}]${colors.reset}` : `${colors.yellow}[OFFLINE]${colors.reset}`}\n`);
 
-  if (!orchestratorInfo) {
-    console.log(`  Orchestrator:   ${colors.yellow}[STOPPED] Container '${DEFAULT_CONTAINER}' does not exist${colors.reset}`);
-    console.log(`  Action:         Run '${colors.cyan}portgrid up${colors.reset}' to launch the orchestrator.\n`);
-  } else {
-    const statusColor = orchestratorInfo.status === 'RUNNING' ? colors.green : colors.yellow;
-    console.log(`  Container ID:   ${colors.cyan}${orchestratorInfo.containerId}${colors.reset}`);
-    console.log(`  Status:         ${statusColor}[${orchestratorInfo.status}] ${orchestratorInfo.rawStatus}${colors.reset}`);
-    console.log(`  Dashboard URL:  ${colors.bold}${orchestratorInfo.url}${colors.reset}`);
-    console.log(`  Image:          ${orchestratorInfo.image}`);
-    console.log(`  Host Ports:     ${orchestratorInfo.ports || '3000/tcp'}`);
-
-    const configDir = path.join(os.homedir(), '.portgrid');
-    const envFile = path.join(configDir, 'portgrid.env');
-    const hasKey = fs.existsSync(envFile);
-    console.log(`  Secret Enclave: ${hasKey ? `${colors.green}FIPS 140-2 AES-256 Vault Active${colors.reset}` : `${colors.yellow}No Key File${colors.reset}`}`);
-    console.log(`  Storage Volume: ${DEFAULT_VOLUME}`);
-  }
-
-  console.log('');
-  console.log(`${colors.bold}MANAGED SERVICE ENCLAVES:${colors.reset}\n`);
+  const scopeLabel = options.allProjects
+    ? 'ALL PROJECTS'
+    : ctx.projectId
+      ? `PROJECT '${ctx.projectId}'`
+      : 'WORKSPACE';
+  console.log(`${colors.bold}MANAGED SERVICE ENCLAVES (${scopeLabel}):${colors.reset}\n`);
 
   if (apiServices && apiServices.length > 0) {
-    // Formatted table from active API instances
     const rows = [
-      ['SERVICE ID', 'BLUEPRINT', 'STATUS', 'PORTS', 'COMPANION UI', 'CONTAINER'],
+      ['SERVICE ID', 'PROJECT', 'STATUS', 'PORTS', 'CONTAINER', 'VAULT FOLDER'],
     ];
 
     for (const svc of apiServices) {
-      const ports = `${svc.enginePort || '-'}${svc.uiPort ? ` / ${svc.uiPort}` : ''}`;
-      const ui = svc.uiUrl || (svc.uiPort ? `http://${DEFAULT_BIND}:${svc.uiPort}` : 'None');
-      const cid = (svc.engineContainerId || '').substring(0, 12) || '-';
+      const ports =
+        svc.ports && svc.ports.length > 0
+          ? svc.ports.map((p) => `${p.hostPort}:${p.containerPort}`).join(', ')
+          : svc.enginePort
+            ? `${svc.enginePort}`
+            : 'internal';
+      const cname = svc.engineContainerName || (svc.engineContainerId || '').substring(0, 12) || '-';
       rows.push([
         svc.id,
-        svc.blueprintId || '-',
+        svc.projectId || '-',
         svc.status || 'UNKNOWN',
         ports,
-        ui,
-        cid,
+        cname,
+        `services/${svc.id}`,
       ]);
     }
 
     printTable(rows);
-    console.log(`\n  Total active services: ${colors.bold}${apiServices.length}${colors.reset}`);
-    console.log(`  To stream logs: ${colors.cyan}portgrid logs <service-id>${colors.reset}`);
-    console.log(`  To deploy more: ${colors.cyan}portgrid deploy <blueprint>${colors.reset}\n`);
-  } else if (rawDockerContainers.length > 0) {
-    // Fallback docker container table
+    console.log(`\n  Showing ${colors.bold}${apiServices.length}${colors.reset} service(s) strictly in ${scopeLabel}.`);
+    console.log(`  Inspect service env:   ${colors.cyan}portgrid env <service-id>${colors.reset}`);
+    console.log(`  Switch active project: ${colors.cyan}portgrid config set project <other-project-id>${colors.reset}\n`);
+  } else if (rawDockerContainers.length > 0 && !apiOnline) {
     const rows = [
       ['CONTAINER ID', 'NAME', 'STATUS', 'PORTS', 'IMAGE'],
     ];
     for (const c of rawDockerContainers) {
-      rows.push([
-        c.containerId,
-        c.name,
-        c.status,
-        c.ports || '-',
-        c.image,
-      ]);
+      rows.push([c.containerId, c.name, c.status, c.ports || '-', c.image]);
     }
     printTable(rows);
-    console.log(`\n  Detected ${rawDockerContainers.length} container(s) running on Docker bridge.\n`);
+    console.log(`\n  Detected ${rawDockerContainers.length} container(s) on Docker bridge.\n`);
   } else {
-    console.log(`  ${colors.dim}No service blueprints currently provisioned.${colors.reset}`);
-    console.log(`  Deploy your first service using: ${colors.cyan}portgrid deploy <blueprint-id>${colors.reset}`);
-    console.log(`  Example: ${colors.cyan}portgrid deploy postgres${colors.reset} or ${colors.cyan}portgrid deploy redis${colors.reset}\n`);
+    console.log(`  ${colors.dim}No services deployed in ${scopeLabel}.${colors.reset}`);
+    console.log(`  Deploy a compose folder: ${colors.cyan}portgrid ./compose deploy -d${colors.reset}`);
+    console.log(`  Or switch project:       ${colors.cyan}portgrid project list${colors.reset}\n`);
   }
 }
 
@@ -794,42 +920,60 @@ async function cmdCatalog(options = {}) {
  */
 async function cmdDeploy(blueprintInput, options = {}) {
   if (!blueprintInput) {
-    error(`Missing blueprint ID argument.`);
-    console.log(`Usage: portgrid deploy <blueprint-id>`);
-    console.log(`Example: portgrid deploy postgres\n`);
+    error(`Missing blueprint ID or compose folder argument.`);
+    console.log(`Usage: portgrid deploy <blueprint-id|compose-folder> [-d]`);
+    console.log(`Example: portgrid ./compose deploy -d\n`);
     await cmdCatalog(options);
     return;
   }
 
+  // If argument points to an existing local folder or YAML compose file, deploy compose stack cleanly
+  const resolvedInput = path.resolve(process.cwd(), blueprintInput);
+  if (
+    fs.existsSync(resolvedInput) &&
+    (fs.statSync(resolvedInput).isDirectory() || /\.(ya?ml)$/i.test(resolvedInput))
+  ) {
+    await cmdDeployCompose(blueprintInput, options);
+    return;
+  }
+
   const blueprintId = normalizeBlueprintId(blueprintInput);
+  const ctx = loadCliContext(options);
+  if (!ctx.projectId) {
+    die(
+      `No active project configured. Set your project first with 'portgrid config set project <project-id>' or pass '--project <id>'.`,
+    );
+  }
 
   printBanner();
-  log(`Initiating deployment for blueprint: ${colors.bold}${colors.cyan}${blueprintId}${colors.reset}...`);
+  log(
+    `Initiating deployment for blueprint: ${colors.bold}${colors.cyan}${blueprintId}${colors.reset} into project '${colors.cyan}${ctx.projectId}${colors.reset}'...`,
+  );
 
   if (!isDockerRunning()) {
     die(`Docker daemon is not active. Please start Docker engine and retry.`);
   }
 
-  // 1. Verify Orchestrator is Running
-  let isRunning = false;
-  try {
-    const health = await apiRequest('GET', '/api/services', null, { timeout: 2000 });
-    if (health.status === 200) isRunning = true;
-  } catch (_) {}
-
-  if (!isRunning) {
-    warn(`PortGrid orchestrator is not currently running.`);
-    info(`Booting PortGrid orchestrator first...`);
-    await cmdUp({ open: false });
-    info(`Orchestrator online. Proceeding with service provisioning...`);
+  const ok = await ensureApiOnline(options);
+  if (!ok) {
+    process.exit(1);
   }
 
   // 2. Call Service Install API
   log(`Submitting blueprint provisioning request to orchestrator...`);
   try {
-    const deployRes = await apiRequest('POST', '/api/services/install', {
-      blueprintId: blueprintId,
-    }, { timeout: 120000 }); // Allow 2 mins for image pulls
+    const deployRes = await apiRequest(
+      'POST',
+      '/api/services/install',
+      {
+        blueprintId: blueprintId,
+        workspaceId: ctx.workspaceId,
+        projectId: ctx.projectId,
+        projectName: options.name || ctx.projectId,
+        source: 'cli-blueprint',
+      },
+      { ...options, timeout: 120000 },
+    );
 
     if (deployRes.status >= 200 && deployRes.status < 300) {
       const svc = deployRes.data;
@@ -837,10 +981,12 @@ async function cmdDeploy(blueprintInput, options = {}) {
       console.log(`${colors.green}${colors.bold}============================================================${colors.reset}`);
       console.log(`${colors.green}${colors.bold}  SERVICE BLUEPRINT SUCCESSFULLY DEPLOYED${colors.reset}`);
       console.log(`${colors.green}${colors.bold}============================================================${colors.reset}`);
+      console.log(`  Project ID:     ${colors.cyan}${svc.projectId || ctx.projectId}${colors.reset}`);
       console.log(`  Service ID:     ${colors.cyan}${colors.bold}${svc.id}${colors.reset}`);
-      console.log(`  Blueprint:      ${svc.name || blueprintId}`);
+      console.log(`  Container Name: ${svc.engineContainerName || '-'}`);
       console.log(`  Status:         ${colors.green}[RUNNING]${colors.reset}`);
-      console.log(`  Engine Port:    ${colors.bold}${svc.enginePort || 'None'}${colors.reset}`);
+      console.log(`  Engine Port:    ${colors.bold}${svc.enginePort || 'Internal'}${colors.reset}`);
+      console.log(`  Vault Folder:   ${colors.amber || colors.yellow}services/${svc.id}${colors.reset}`);
       if (svc.uiPort) {
         console.log(`  Companion UI:   ${colors.cyan}${colors.bold}${svc.uiUrl || `http://${DEFAULT_BIND}:${svc.uiPort}`}${colors.reset}`);
       }
@@ -849,34 +995,549 @@ async function cmdDeploy(blueprintInput, options = {}) {
         console.log(`  Credentials:    User: ${svc.secrets.username || 'admin'} | Password: ${svc.secrets.password || '(auto-generated)'}`);
       }
 
-      if (svc.connectionStrings && svc.connectionStrings.uri) {
-        console.log('');
-        console.log(`${colors.bold}CONNECTION URI:${colors.reset}`);
-        console.log(`  ${colors.green}${svc.connectionStrings.uri}${colors.reset}`);
-      }
-
-      if (svc.connectionStrings && svc.connectionStrings.envSnippet) {
-        console.log('');
-        console.log(`${colors.bold}ENVIRONMENT VARIABLES:${colors.reset}`);
-        const lines = svc.connectionStrings.envSnippet.split('\n');
-        for (const l of lines) {
-          console.log(`  export ${l}`);
-        }
-      }
-
       console.log('');
-      console.log(`Run '${colors.cyan}portgrid ps${colors.reset}' to inspect all active services.`);
-      console.log(`Run '${colors.cyan}portgrid logs ${svc.id}${colors.reset}' to inspect live telemetry.\n`);
+      console.log(`Run '${colors.cyan}portgrid env ${svc.id}${colors.reset}' to inspect stored environment variables.`);
+      console.log(`Run '${colors.cyan}portgrid ps${colors.reset}' to list services in '${ctx.projectId}'.\n`);
 
-      if (options.open !== false && svc.uiPort) {
+      if (options.open === true && svc.uiPort && !options.detach) {
         openBrowser(svc.uiUrl || `http://${DEFAULT_BIND}:${svc.uiPort}`);
       }
     } else {
       error(`Deployment failed (HTTP ${deployRes.status}): ${JSON.stringify(deployRes.data)}`);
+      process.exit(1);
     }
   } catch (err) {
     die(`Failed to deploy service: ${err.message}`);
   }
+}
+
+/**
+ * Helper: Parse .env files in compose folder / cwd into key->value map
+ */
+function parseDotEnvFile(filePath) {
+  const out = {};
+  try {
+    if (!fs.existsSync(filePath)) return out;
+    const raw = fs.readFileSync(filePath, 'utf8');
+    for (const line of raw.split('\n')) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const idx = trimmed.indexOf('=');
+      if (idx > 0) {
+        const k = trimmed.slice(0, idx).trim();
+        let v = trimmed.slice(idx + 1).trim();
+        if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+          v = v.slice(1, -1);
+        }
+        if (k) out[k] = v;
+      }
+    }
+  } catch (_) {}
+  return out;
+}
+
+/**
+ * Helper: Collect compose YAML files, merged .env, and referenced secret files from a compose folder/file
+ */
+function collectComposeContext(targetPathInput, options = {}) {
+  const absTarget = path.resolve(process.cwd(), targetPathInput);
+  if (!fs.existsSync(absTarget)) {
+    die(`Compose path not found: ${absTarget}`);
+  }
+
+  const stat = fs.statSync(absTarget);
+  const composeFiles = [];
+  let folderName = path.basename(absTarget);
+  let baseDir = absTarget;
+
+  if (stat.isDirectory()) {
+    const entries = fs.readdirSync(absTarget, { withFileTypes: true });
+    const yamlFiles = entries
+      .filter((e) => e.isFile() && /\.(ya?ml)$/i.test(e.name) && !e.name.startsWith('.'))
+      .map((e) => e.name)
+      .sort((a, b) => {
+        const baseOrder = (n) => {
+          if (/^(docker-)?compose\.ya?ml$/i.test(n)) return 0;
+          if (/override|dev|local/i.test(n)) return 2;
+          return 1;
+        };
+        const diff = baseOrder(a) - baseOrder(b);
+        return diff !== 0 ? diff : a.localeCompare(b);
+      });
+
+    for (const filename of yamlFiles) {
+      const fullPath = path.join(absTarget, filename);
+      composeFiles.push({
+        filename,
+        fullPath,
+        content: fs.readFileSync(fullPath, 'utf8'),
+      });
+    }
+  } else {
+    baseDir = path.dirname(absTarget);
+    folderName = path.basename(baseDir);
+    composeFiles.push({
+      filename: path.basename(absTarget),
+      fullPath: absTarget,
+      content: fs.readFileSync(absTarget, 'utf8'),
+    });
+  }
+
+  if (composeFiles.length === 0) {
+    die(`No .yml or .yaml Docker Compose files found inside ${absTarget}`);
+  }
+
+  // Locate .env files (compose folder, CWD, and up to 3 parent folders)
+  const candidateEnvPaths = [
+    options.envFile ? path.resolve(process.cwd(), options.envFile) : null,
+    path.join(baseDir, '.env'),
+    path.join(process.cwd(), '.env'),
+    path.join(path.dirname(baseDir), '.env'),
+    path.join(path.dirname(path.dirname(baseDir)), '.env'),
+  ].filter(Boolean);
+
+  let primaryEnvFile = null;
+  let envVars = {};
+  for (const envPath of candidateEnvPaths.slice().reverse()) {
+    if (fs.existsSync(envPath) && fs.statSync(envPath).isFile()) {
+      envVars = { ...envVars, ...parseDotEnvFile(envPath) };
+      primaryEnvFile = envPath;
+    }
+  }
+  if (options.envFile && fs.existsSync(path.resolve(process.cwd(), options.envFile))) {
+    primaryEnvFile = path.resolve(process.cwd(), options.envFile);
+  }
+
+  // Extract file-based compose secrets (`file: ../secrets/...`) for encrypted Vault sync
+  const secretFiles = {};
+  for (const cf of composeFiles) {
+    const fileLines = cf.content.split('\n');
+    let inSecretsSection = false;
+    let currentSecretName = null;
+    for (const rawLine of fileLines) {
+      const line = rawLine.replace(/\r$/, '');
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const indent = line.length - line.trimStart().length;
+
+      if (indent === 0) {
+        inSecretsSection = trimmed === 'secrets:';
+        currentSecretName = null;
+        continue;
+      }
+      if (!inSecretsSection) continue;
+      if (indent === 2 && trimmed.endsWith(':')) {
+        currentSecretName = trimmed.slice(0, -1).trim();
+      } else if (currentSecretName && indent >= 4 && trimmed.startsWith('file:')) {
+        const relSecretPath = trimmed.substring(5).trim().replace(/^["']|["']$/g, '');
+        const absSecretPath = path.resolve(baseDir, relSecretPath);
+        try {
+          if (fs.existsSync(absSecretPath) && fs.statSync(absSecretPath).isFile()) {
+            const val = fs.readFileSync(absSecretPath, 'utf8').trim();
+            if (val && val.length <= 2048) {
+              secretFiles[currentSecretName] = val;
+            }
+          }
+        } catch (_) {}
+      }
+    }
+  }
+
+  return { absTarget, baseDir, folderName, composeFiles, envVars, primaryEnvFile, secretFiles };
+}
+
+/**
+ * Command: <compose_folder> up -d  OR  <compose_folder> deploy -d  OR  compose deploy <folder> -d
+ */
+async function cmdDeployCompose(targetPathInput, options = {}) {
+  if (!targetPathInput) {
+    die('Missing compose folder or file path. Example: portgrid ./deploy/compose up -d');
+  }
+
+  const ctx = loadCliContext(options);
+  if (!ctx.projectId) {
+    die(
+      `No active project configured. Run 'portgrid config set project <project-id>' (or pass '--project <id>') before deploying.`,
+    );
+  }
+
+  const composeCtx = collectComposeContext(targetPathInput, options);
+
+  if (!isDockerRunning()) {
+    die(`Docker daemon is not active. Please start Docker Desktop / Engine and retry.`);
+  }
+
+  const ok = await ensureApiOnline(options);
+  if (!ok) {
+    process.exit(1);
+  }
+
+  const projectSlug = sanitizeSlug(ctx.projectId);
+  if (!options.json) {
+    printBanner();
+    log(`Target Project:   ${colors.cyan}${colors.bold}${projectSlug}${colors.reset} (Workspace: ${ctx.workspaceId})`);
+    log(`Compose Source:   ${composeCtx.absTarget} (${composeCtx.composeFiles.map((f) => f.filename).join(', ')})`);
+    if (composeCtx.primaryEnvFile) {
+      log(`Env File:         ${composeCtx.primaryEnvFile}`);
+    }
+    log(`Deploy Mode:      ${options.detach ? 'Detached (-d)' : 'Managed Detach'}`);
+  }
+
+  if (options.dryRun) {
+    info(`[DRY-RUN] Would run docker compose -p ${projectSlug} up -d and sync to PortGrid.`);
+    return;
+  }
+
+  // 1. Run native `docker compose` with `-p <projectSlug>` so multi-file overrides, secrets:,
+  // relative bind mounts, entrypoint:, depends_on healthchecks, and profiles all run faithfully.
+  const dockerArgs = ['compose', '-p', projectSlug];
+  if (composeCtx.primaryEnvFile) {
+    dockerArgs.push('--env-file', composeCtx.primaryEnvFile);
+  }
+  for (const cf of composeCtx.composeFiles) {
+    dockerArgs.push('-f', cf.fullPath);
+  }
+
+  const usesProfiles = composeCtx.composeFiles.some((f) => /^\s*profiles\s*:/m.test(f.content));
+  const hasProfileConfigured = Boolean(
+    composeCtx.envVars.COMPOSE_PROFILES || process.env.COMPOSE_PROFILES || options.profile,
+  );
+  if (usesProfiles && !hasProfileConfigured) {
+    dockerArgs.push('--profile', '*');
+  } else if (options.profile) {
+    dockerArgs.push('--profile', options.profile);
+  }
+
+  dockerArgs.push('up', '-d', '--remove-orphans');
+
+  log(`Executing: docker ${dockerArgs.join(' ')}`);
+  const composeRes = child_process.spawnSync('docker', dockerArgs, {
+    cwd: composeCtx.baseDir,
+    stdio: options.json ? 'pipe' : 'inherit',
+    encoding: 'utf8',
+    shell: false,
+  });
+
+  if (composeRes.status !== 0) {
+    die(`Docker Compose failed (exit ${composeRes.status}). Check the compose output above.`);
+  }
+
+  // 2. Sync live containers + compose manifests + env/secrets into PortGrid SQLite, Vault & Web UI
+  try {
+    const syncRes = await apiRequest(
+      'POST',
+      `/api/projects/${encodeURIComponent(projectSlug)}/compose/sync`,
+      {
+        workspaceId: ctx.workspaceId,
+        folderName: composeCtx.folderName,
+        files: composeCtx.composeFiles.map((f) => ({ filename: f.filename, content: f.content })),
+        envVars: composeCtx.envVars,
+        secretFiles: composeCtx.secretFiles,
+      },
+      { ...options, timeout: 60000 },
+    );
+
+    if (syncRes.status < 200 || syncRes.status >= 300) {
+      const msg = syncRes.data?.message || JSON.stringify(syncRes.data);
+      die(`Containers started, but PortGrid sync failed (HTTP ${syncRes.status}): ${msg}`);
+    }
+
+    const data = syncRes.data;
+    if (options.json) {
+      console.log(JSON.stringify(data, null, 2));
+      return;
+    }
+
+    console.log('');
+    success(data.message || `Compose stack deployed & synced into project '${projectSlug}'.`);
+
+    const list = data.services || [];
+    if (list.length > 0) {
+      console.log('');
+      const rows = [['SERVICE ID', 'CONTAINER', 'PORTS', 'VAULT FOLDER', 'STATUS']];
+      for (const svc of list) {
+        const portsStr =
+          svc.ports && svc.ports.length > 0
+            ? svc.ports.map((p) => `${p.hostPort}->${p.containerPort}/${p.protocol || 'tcp'}`).join(', ')
+            : 'internal';
+        rows.push([
+          svc.id,
+          svc.engineContainerName || '-',
+          portsStr,
+          `services/${svc.id}`,
+          svc.status || 'RUNNING',
+        ]);
+      }
+      printTable(rows);
+    }
+
+    console.log('');
+    console.log(`  View in Web UI:      ${colors.cyan}http://127.0.0.1:3000/?tab=services&ws=${encodeURIComponent(ctx.workspaceId)}${colors.reset}`);
+    console.log(`  Inspect service env: ${colors.cyan}portgrid env <service-id>${colors.reset}`);
+    console.log(`  List project stack:  ${colors.cyan}portgrid ps${colors.reset}\n`);
+  } catch (err) {
+    die(`Compose sync error: ${err.message}`);
+  }
+}
+
+/**
+ * Command: <compose_folder> down
+ */
+async function cmdDownCompose(targetPathInput, options = {}) {
+  const ctx = loadCliContext(options);
+  if (!ctx.projectId) {
+    die(`No active project configured. Run 'portgrid config set project <project-id>' first.`);
+  }
+  const composeCtx = collectComposeContext(targetPathInput, options);
+  const projectSlug = sanitizeSlug(ctx.projectId);
+
+  const dockerArgs = ['compose', '-p', projectSlug];
+  if (composeCtx.primaryEnvFile) {
+    dockerArgs.push('--env-file', composeCtx.primaryEnvFile);
+  }
+  for (const cf of composeCtx.composeFiles) {
+    dockerArgs.push('-f', cf.fullPath);
+  }
+  dockerArgs.push('--profile', '*', 'down');
+  if (options.purge) dockerArgs.push('-v');
+
+  log(`Stopping compose stack for project '${projectSlug}'...`);
+  const res = child_process.spawnSync('docker', dockerArgs, {
+    cwd: composeCtx.baseDir,
+    stdio: 'inherit',
+    shell: false,
+  });
+  if (res.status !== 0) {
+    die(`Docker Compose down failed (exit ${res.status}).`);
+  }
+
+  try {
+    await apiRequest(
+      'POST',
+      `/api/projects/${encodeURIComponent(projectSlug)}/compose/down`,
+      { workspaceId: ctx.workspaceId },
+      options,
+    );
+  } catch (_) {}
+  success(`Compose stack and PortGrid project sync stopped cleanly for '${projectSlug}'.`);
+}
+
+/**
+ * Command: config <set|get|list>
+ */
+async function cmdConfig(subcommand = 'list', keyArg = null, valueArg = null, options = {}) {
+  const sub = String(subcommand || 'list').toLowerCase();
+
+  if (sub === 'set') {
+    const k = String(keyArg || '').toLowerCase();
+    if (!k || !valueArg) {
+      die('Usage: portgrid config set project <project-id>  OR  portgrid config set workspace <workspace-id>');
+    }
+    if (k === 'project' || k === 'project-id' || k === 'projectid') {
+      const cleanProject = sanitizeSlug(valueArg);
+      const ws = options.workspace || loadCliContext(options).workspaceId || 'personal';
+      const { targetPath } = saveCliContext({ projectId: cleanProject, workspaceId: ws }, Boolean(options.local));
+      success(`Active project set to '${colors.cyan}${cleanProject}${colors.reset}' (workspace: ${ws})`);
+      info(`Saved to ${targetPath}`);
+      return;
+    }
+    if (k === 'workspace' || k === 'workspace-id' || k === 'workspaceid') {
+      const { targetPath } = saveCliContext({ workspaceId: valueArg.trim() }, Boolean(options.local));
+      success(`Active workspace set to '${colors.cyan}${valueArg.trim()}${colors.reset}'`);
+      info(`Saved to ${targetPath}`);
+      return;
+    }
+    die(`Unknown config key '${keyArg}'. Supported keys: project, workspace`);
+  }
+
+  const ctx = loadCliContext(options);
+  if (sub === 'get') {
+    const k = String(keyArg || '').toLowerCase();
+    if (k === 'project') {
+      console.log(ctx.projectId || '');
+      return;
+    }
+    if (k === 'workspace') {
+      console.log(ctx.workspaceId || 'personal');
+      return;
+    }
+  }
+
+  if (options.json) {
+    console.log(JSON.stringify(ctx, null, 2));
+    return;
+  }
+
+  printBanner();
+  console.log(`${colors.bold}ACTIVE PORTGRID CLI CONTEXT:${colors.reset}\n`);
+  console.log(`  project:    ${ctx.projectId ? `${colors.cyan}${ctx.projectId}${colors.reset}` : `${colors.yellow}(unset)${colors.reset}`}`);
+  console.log(`  workspace:  ${ctx.workspaceId}`);
+  console.log(`  source:     ${ctx.source}\n`);
+}
+
+/**
+ * Command: project <list|create|use|current>
+ */
+async function cmdProject(subcommand = 'list', targetArg = null, options = {}) {
+  const sub = String(subcommand || 'list').toLowerCase();
+  const ctx = loadCliContext(options);
+
+  if (sub === 'current') {
+    await cmdConfig('list', null, null, options);
+    return;
+  }
+
+  if (sub === 'use' || sub === 'switch' || sub === 'select') {
+    if (!targetArg) {
+      die('Usage: portgrid project use <project-id>');
+    }
+    await cmdConfig('set', 'project', targetArg, options);
+    return;
+  }
+
+  if (sub === 'create' || sub === 'new') {
+    if (!targetArg) {
+      die('Usage: portgrid project create <project-name> [--env development|staging|production]');
+    }
+    const ok = await ensureApiOnline(options);
+    if (!ok) process.exit(1);
+
+    const res = await apiRequest(
+      'POST',
+      '/api/projects',
+      {
+        name: targetArg.trim(),
+        environment: options.env || 'development',
+        workspaceId: ctx.workspaceId,
+      },
+      options,
+    );
+    if (res.status < 200 || res.status >= 300) {
+      die(`Failed to create project: ${res.data?.message || JSON.stringify(res.data)}`);
+    }
+    const created = res.data;
+    saveCliContext({ projectId: created.id, workspaceId: ctx.workspaceId }, Boolean(options.local));
+    if (options.json) {
+      console.log(JSON.stringify(created, null, 2));
+      return;
+    }
+    success(`Created & activated project '${colors.cyan}${created.id}${colors.reset}' (${created.name}) in workspace '${ctx.workspaceId}'`);
+    return;
+  }
+
+  // Default: list projects
+  const ok = await ensureApiOnline(options);
+  if (!ok) process.exit(1);
+
+  const res = await apiRequest(
+    'GET',
+    `/api/projects?workspaceId=${encodeURIComponent(ctx.workspaceId)}`,
+    null,
+    options,
+  );
+  const projects = Array.isArray(res.data) ? res.data : [];
+  if (options.json) {
+    console.log(JSON.stringify({ activeProjectId: ctx.projectId, workspaceId: ctx.workspaceId, projects }, null, 2));
+    return;
+  }
+
+  printBanner();
+  console.log(`${colors.bold}PROJECTS IN WORKSPACE '${ctx.workspaceId}':${colors.reset}\n`);
+  if (projects.length === 0) {
+    console.log(`  ${colors.dim}No projects found. Create one with: portgrid project create my-app${colors.reset}\n`);
+    return;
+  }
+  const rows = [['PROJECT ID', 'NAME', 'ENV', 'SERVICES', 'ACTIVE']];
+  for (const p of projects) {
+    const isActive = ctx.projectId && sanitizeSlug(ctx.projectId) === p.id;
+    rows.push([
+      p.id,
+      p.name,
+      p.environment || 'development',
+      String(p.servicesCount ?? 0),
+      isActive ? '* ACTIVE' : '-',
+    ]);
+  }
+  printTable(rows);
+  console.log(`\n  Switch active project: ${colors.cyan}portgrid config set project <project-id>${colors.reset}\n`);
+}
+
+/**
+ * Command: env <service-id> (project-specific service environment viewer)
+ */
+async function cmdServiceEnv(serviceQuery, options = {}) {
+  const ctx = loadCliContext(options);
+  if (!ctx.projectId) {
+    die(`No active project configured. Run 'portgrid config set project <project-id>' first.`);
+  }
+
+  const ok = await ensureApiOnline(options);
+  if (!ok) process.exit(1);
+
+  const listRes = await apiRequest(
+    'GET',
+    `/api/services?workspaceId=${encodeURIComponent(ctx.workspaceId)}&projectId=${encodeURIComponent(ctx.projectId)}`,
+    null,
+    options,
+  );
+  const projectServices = Array.isArray(listRes.data) ? listRes.data : [];
+
+  if (!serviceQuery) {
+    if (projectServices.length === 0) {
+      warn(`No services deployed in project '${ctx.projectId}'.`);
+      return;
+    }
+    printBanner();
+    console.log(`${colors.bold}SERVICES IN PROJECT '${ctx.projectId}':${colors.reset}\n`);
+    for (const s of projectServices) {
+      console.log(`  - ${colors.cyan}${s.id}${colors.reset} (${s.name}) -> inspect: ${colors.dim}portgrid env ${s.id}${colors.reset}`);
+    }
+    console.log('');
+    return;
+  }
+
+  const q = serviceQuery.toLowerCase().trim();
+  const matched = projectServices.find(
+    (s) =>
+      s.id.toLowerCase() === q ||
+      s.name.toLowerCase() === q ||
+      s.blueprintId.toLowerCase() === q ||
+      s.engineContainerName?.toLowerCase() === q ||
+      s.id.toLowerCase().startsWith(q),
+  );
+
+  if (!matched) {
+    die(
+      `Service '${serviceQuery}' is not visible in active project '${ctx.projectId}'. Switch project first via 'portgrid config set project <other-project-id>'.`,
+    );
+  }
+
+  const envRes = await apiRequest('GET', `/api/services/${encodeURIComponent(matched.id)}/env`, null, options);
+  if (envRes.status < 200 || envRes.status >= 300) {
+    die(`Failed to load environment for '${matched.id}': ${JSON.stringify(envRes.data)}`);
+  }
+
+  const payload = envRes.data;
+  if (options.json) {
+    console.log(JSON.stringify(payload, null, 2));
+    return;
+  }
+
+  printBanner();
+  console.log(`${colors.bold}SERVICE ENVIRONMENT VARIABLES (PROJECT-ISOLATED):${colors.reset}\n`);
+  console.log(`  Project:      ${colors.cyan}${payload.projectId}${colors.reset}`);
+  console.log(`  Service:      ${colors.bold}${payload.serviceName}${colors.reset} (${payload.serviceId})`);
+  console.log(`  Vault Folder: ${payload.folder}\n`);
+
+  if (!Array.isArray(payload.env) || payload.env.length === 0) {
+    console.log(`  ${colors.dim}No environment secrets stored yet for this service.${colors.reset}\n`);
+    return;
+  }
+
+  for (const item of payload.env) {
+    console.log(`  ${colors.green}${item.key}${colors.reset}=${item.value}`);
+  }
+  console.log('');
 }
 
 /**
@@ -1490,7 +2151,8 @@ async function cmdUpdate(options = {}) {
  */
 async function main() {
   const args = process.argv.slice(2);
-  const command = args[0] ? args[0].toLowerCase() : 'help';
+  const rawCommand = args[0] || 'help';
+  const command = rawCommand.toLowerCase();
 
   // Parse generic flags
   const flags = {};
@@ -1513,6 +2175,24 @@ async function main() {
       flags.bind = args[++i];
     } else if (arg === '--image' && args[i + 1]) {
       flags.image = args[++i];
+    } else if ((arg === '--project' || arg === '-p') && args[i + 1]) {
+      flags.project = args[++i];
+    } else if ((arg === '--workspace' || arg === '-W') && args[i + 1]) {
+      flags.workspace = args[++i];
+    } else if (arg === '--name' && args[i + 1]) {
+      flags.name = args[++i];
+    } else if (arg === '--env-file' && args[i + 1]) {
+      flags.envFile = args[++i];
+    } else if (arg === '--profile' && args[i + 1]) {
+      flags.profile = args[++i];
+    } else if (arg === '--local') {
+      flags.local = true;
+    } else if (arg === '--all-projects') {
+      flags.allProjects = true;
+    } else if (arg === '-d' || arg === '--detach') {
+      flags.detach = true;
+    } else if (arg === '--use') {
+      flags.use = true;
     } else if (arg === '--pull') {
       flags.pull = true;
     } else if (arg === '--no-open') {
@@ -1546,11 +2226,60 @@ async function main() {
     }
   }
 
+  // Shorthand syntax: portgrid <compose_folder> up -d  |  portgrid <compose_folder> deploy -d  |  portgrid <compose_folder> down
+  const subAction = positional[0] ? positional[0].toLowerCase() : '';
+  if (subAction === 'deploy' || subAction === 'up') {
+    await cmdDeployCompose(rawCommand, flags);
+    return;
+  }
+  if (subAction === 'down') {
+    await cmdDownCompose(rawCommand, flags);
+    return;
+  }
+
   switch (command) {
-    case 'env':
-    case 'environment':
-      cmdEnv(positional[0] || null);
+    case 'config':
+      await cmdConfig(positional[0] || 'list', positional[1] || null, positional[2] || null, flags);
       break;
+
+    case 'project':
+    case 'projects':
+      await cmdProject(positional[0] || 'list', positional[1] || null, flags);
+      break;
+
+    case 'compose': {
+      // Support: portgrid compose up|deploy <folder> -d  OR  portgrid compose <folder> up|deploy -d
+      const p0 = positional[0]?.toLowerCase() || '';
+      const p1 = positional[1]?.toLowerCase() || '';
+      if (p0 === 'down') {
+        await cmdDownCompose(positional[1] || '.', flags);
+      } else if (p1 === 'down') {
+        await cmdDownCompose(positional[0] || '.', flags);
+      } else if (p0 === 'deploy' || p0 === 'up') {
+        await cmdDeployCompose(positional[1] || '.', flags);
+      } else {
+        await cmdDeployCompose(positional[0] || '.', flags);
+      }
+      break;
+    }
+
+    case 'env':
+    case 'environment': {
+      const arg0 = (positional[0] || '').toLowerCase();
+      if (['dev', 'qa', 'prod', 'production'].includes(arg0)) {
+        cmdEnv(positional[0]);
+      } else if (positional[0]) {
+        await cmdServiceEnv(positional[0], flags);
+      } else {
+        const ctx = loadCliContext(flags);
+        if (ctx.projectId) {
+          await cmdServiceEnv(null, flags);
+        } else {
+          cmdEnv(null);
+        }
+      }
+      break;
+    }
 
     case 'up':
     case 'start':

@@ -12,6 +12,8 @@ export const KafkaBlueprint: ServiceBlueprint = {
     defaultPort: 9092,
     internalPort: 9092,
     env: {
+      CLUSTER_ID: '4L622nShTUiBenAznMTQMQ',
+      KAFKA_CLUSTER_ID: '4L622nShTUiBenAznMTQMQ',
       KAFKA_NODE_ID: '1',
       KAFKA_PROCESS_ROLES: 'broker,controller',
       KAFKA_LISTENERS: 'PLAINTEXT://0.0.0.0:9092,DOCKER://0.0.0.0:29092,CONTROLLER://0.0.0.0:9093',

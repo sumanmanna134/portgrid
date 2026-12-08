@@ -1,5 +1,142 @@
 [
   {
+    "id": "kong",
+    "name": "Kong API Gateway",
+    "category": "Gateway",
+    "icon": "Shield",
+    "description": "Zero-trust cloud-native API gateway, ingress controller, and service mesh proxy.",
+    "engine": {
+      "namePrefix": "portgrid-kong",
+      "image": "kong:3.6",
+      "defaultPort": 8000,
+      "internalPort": 8000,
+      "env": {
+        "KONG_DATABASE": "off",
+        "KONG_DECLARATIVE_CONFIG": "/etc/kong/kong.yml",
+        "KONG_PROXY_ACCESS_LOG": "/dev/stdout",
+        "KONG_ADMIN_ACCESS_LOG": "/dev/stdout",
+        "KONG_PROXY_ERROR_LOG": "/dev/stderr",
+        "KONG_ADMIN_ERROR_LOG": "/dev/stderr"
+      }
+    },
+    "companionUi": {
+      "name": "Kong Admin API",
+      "namePrefix": "portgrid-kong-admin",
+      "defaultPort": 8001,
+      "internalPort": 8001
+    },
+    "connectionFormatters": {
+      "uri": "http://localhost:{{ENGINE_PORT}}",
+      "envSnippet": "KONG_PROXY_URL=http://localhost:{{ENGINE_PORT}}\nKONG_ADMIN_URL=http://localhost:{{UI_PORT}}"
+    },
+    "isOfficial": false
+  },
+  {
+    "id": "nginx",
+    "name": "Nginx Ingress Edge",
+    "category": "Gateway",
+    "icon": "Shield",
+    "description": "High-performance HTTP/gRPC ingress reverse proxy and edge load balancer.",
+    "engine": {
+      "namePrefix": "portgrid-nginx",
+      "image": "nginx:alpine",
+      "defaultPort": 80,
+      "internalPort": 80,
+      "env": {
+        "NGINX_PORT": "80"
+      }
+    },
+    "connectionFormatters": {
+      "uri": "http://localhost:{{ENGINE_PORT}}",
+      "envSnippet": "INGRESS_HOST=localhost\nINGRESS_PORT={{ENGINE_PORT}}"
+    },
+    "isOfficial": false
+  },
+  {
+    "id": "payment-api",
+    "name": "Go Payment Core",
+    "category": "Compute",
+    "icon": "Server",
+    "description": "Low-latency banking transactions ledger and double-entry payment processing engine.",
+    "engine": {
+      "namePrefix": "portgrid-payment",
+      "image": "golang:1.22-alpine",
+      "defaultPort": 8080,
+      "internalPort": 8080,
+      "env": {
+        "PORT": "8080",
+        "DATABASE_URL": "postgresql://postgres:{{GENERATED_PASSWORD}}@localhost:5432/payments",
+        "REDIS_URL": "redis://localhost:6379/0",
+        "ENV": "production"
+      },
+      "cmd": [
+        "sh",
+        "-c",
+        "while true; do sleep 3600; done"
+      ]
+    },
+    "connectionFormatters": {
+      "uri": "http://localhost:{{ENGINE_PORT}}/v1/charges",
+      "envSnippet": "PAYMENT_API_HOST=localhost\nPAYMENT_API_PORT={{ENGINE_PORT}}"
+    },
+    "isOfficial": false
+  },
+  {
+    "id": "spring-core",
+    "name": "Spring Boot 3.3",
+    "category": "Compute",
+    "icon": "Cpu",
+    "description": "Enterprise microservice runtime with Spring Cloud IAM, OAuth2, and distributed transactions.",
+    "engine": {
+      "namePrefix": "portgrid-spring",
+      "image": "eclipse-temurin:21-jre-alpine",
+      "defaultPort": 8081,
+      "internalPort": 8081,
+      "env": {
+        "SERVER_PORT": "8081",
+        "SPRING_PROFILES_ACTIVE": "prod"
+      },
+      "cmd": [
+        "sh",
+        "-c",
+        "while true; do sleep 3600; done"
+      ]
+    },
+    "connectionFormatters": {
+      "uri": "http://localhost:{{ENGINE_PORT}}/actuator/health",
+      "envSnippet": "SPRING_APP_URL=http://localhost:{{ENGINE_PORT}}"
+    },
+    "isOfficial": false
+  },
+  {
+    "id": "ai-engine",
+    "name": "FastAPI AI Engine",
+    "category": "Compute",
+    "icon": "Cpu",
+    "description": "Python FastAPI LLM embedding and vector inference pipeline with async concurrency.",
+    "engine": {
+      "namePrefix": "portgrid-ai",
+      "image": "python:3.11-slim",
+      "defaultPort": 8000,
+      "internalPort": 8000,
+      "env": {
+        "PORT": "8080",
+        "WORKERS": "4"
+      },
+      "cmd": [
+        "python3",
+        "-m",
+        "http.server",
+        "8080"
+      ]
+    },
+    "connectionFormatters": {
+      "uri": "http://localhost:{{ENGINE_PORT}}/docs",
+      "envSnippet": "AI_ENGINE_HOST=localhost\nAI_ENGINE_PORT={{ENGINE_PORT}}"
+    },
+    "isOfficial": false
+  },
+  {
     "id": "mongodb",
     "name": "MongoDB 7 & Mongo Express",
     "category": "Database",
@@ -69,5 +206,71 @@
       "envSnippet": "CLICKHOUSE_HOST=localhost\nCLICKHOUSE_PORT={{ENGINE_PORT}}\nCLICKHOUSE_USER=default\nCLICKHOUSE_PASSWORD={{GENERATED_PASSWORD}}"
     },
     "isOfficial": false
+  },
+  {
+    "id": "sonarqube",
+    "name": "SonarQube Community",
+    "category": "Development Tools",
+    "icon": "ShieldCheck",
+    "description": "Code quality and security analysis platform for detecting bugs, vulnerabilities, code smells, and technical debt.",
+    "isOfficial": false,
+    "engine": {
+      "namePrefix": "portgrid-sonarqube",
+      "image": "sonarqube:community",
+      "defaultPort": 9000,
+      "internalPort": 9000,
+      "env": {
+        "SONAR_JDBC_URL": "jdbc:postgresql://{{POSTGRES_HOST}}:5432/sonarqube",
+        "SONAR_JDBC_USERNAME": "sonar",
+        "SONAR_JDBC_PASSWORD": "{{GENERATED_PASSWORD}}"
+      },
+      "volumes": [
+        {
+          "name": "portgrid_sonarqube_data",
+          "mountPath": "/opt/sonarqube/data"
+        },
+        {
+          "name": "portgrid_sonarqube_extensions",
+          "mountPath": "/opt/sonarqube/extensions"
+        },
+        {
+          "name": "portgrid_sonarqube_logs",
+          "mountPath": "/opt/sonarqube/logs"
+        }
+      ]
+    },
+    "connectionFormatters": {
+      "url": "http://localhost:{{ENGINE_PORT}}",
+      "envSnippet": "SONAR_HOST_URL=http://localhost:{{ENGINE_PORT}}\nSONAR_TOKEN={{GENERATED_TOKEN}}"
+    },
+    "companionUi": null
+  },
+  {
+    "id": "mailhog",
+    "name": "MailHog",
+    "category": "Email",
+    "icon": "Mail",
+    "description": "Email testing tool with a local SMTP server that captures outgoing emails and a web interface to inspect messages without delivering them to real recipients.",
+    "isOfficial": false,
+    "engine": {
+      "namePrefix": "portgrid-mailhog",
+      "image": "mailhog/mailhog:latest",
+      "defaultPort": 1025,
+      "internalPort": 1025,
+      "env": {},
+      "volumes": []
+    },
+    "connectionFormatters": {
+      "uri": "smtp://localhost:{{ENGINE_PORT}}",
+      "envSnippet": "SMTP_HOST=localhost\nSMTP_PORT={{ENGINE_PORT}}\nSMTP_USERNAME=\nSMTP_PASSWORD=\nSMTP_AUTH=false\nSMTP_STARTTLS=false"
+    },
+    "companionUi": {
+      "name": "MailHog Web UI",
+      "namePrefix": "portgrid-mailhog-ui",
+      "image": "mailhog/mailhog:latest",
+      "defaultPort": 8025,
+      "internalPort": 8025,
+      "env": {}
+    }
   }
 ]

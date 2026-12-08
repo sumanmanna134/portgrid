@@ -304,7 +304,7 @@ export const TerminalLogsPage: React.FC<TerminalLogsPageProps> = ({
               type="button"
               onClick={onBack}
               aria-label={TERMINAL_PAGE_STRINGS.backToServices}
-              className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border border-white/[0.09] bg-white/[0.04] px-3 text-xs font-semibold text-slate-300 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70"
+              className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border border-white/[0.09] bg-white/[0.04] px-3 text-xs font-semibold text-slate-300 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">{TERMINAL_PAGE_STRINGS.backToServices}</span>
@@ -314,7 +314,7 @@ export const TerminalLogsPage: React.FC<TerminalLogsPageProps> = ({
 
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2.5">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-sky-400/20 bg-sky-400/[0.08] text-sky-300">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-400/20 bg-emerald-400/[0.08] text-emerald-300">
                   <Terminal className="h-4 w-4" aria-hidden="true" />
                 </div>
                 <h1 className="min-w-0 text-base font-semibold tracking-tight text-white sm:text-lg">
@@ -322,7 +322,7 @@ export const TerminalLogsPage: React.FC<TerminalLogsPageProps> = ({
                 </h1>
                 <span
                   role="status"
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold tracking-wide ${liveTone}`}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold tracking-wide ${liveTone}`}
                 >
                   <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
                   {fetchError
@@ -336,7 +336,7 @@ export const TerminalLogsPage: React.FC<TerminalLogsPageProps> = ({
                 {TERMINAL_PAGE_STRINGS.subtitle}
               </p> */}
               {copyError && (
-                <p role="status" className="mt-2 text-[11px] text-rose-300 sm:ml-12">
+                <p role="status" className="mt-2 text-xs text-rose-300 sm:ml-12">
                   {copyError}
                 </p>
               )}
@@ -353,7 +353,7 @@ export const TerminalLogsPage: React.FC<TerminalLogsPageProps> = ({
                 value={selectedServiceId}
                 onChange={(event) => handleServiceChange(event.target.value)}
                 disabled={services.length === 0}
-                className="h-10 w-full min-w-0 appearance-none rounded-xl border border-white/[0.1] bg-[#050810] py-2 pl-3 pr-9 text-xs text-slate-200 outline-none transition-colors hover:border-white/[0.16] focus-visible:border-sky-400/60 focus-visible:ring-2 focus-visible:ring-sky-400/20 disabled:cursor-not-allowed disabled:opacity-50"
+                className="h-10 w-full min-w-0 appearance-none rounded-xl border border-white/[0.1] bg-[#050810] py-2 pl-3 pr-9 text-xs text-slate-200 outline-none transition-colors hover:border-white/[0.16] focus-visible:border-emerald-400/60 focus-visible:ring-2 focus-visible:ring-emerald-400/20 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {services.length === 0 ? (
                   <option value="">No services available</option>
@@ -375,7 +375,7 @@ export const TerminalLogsPage: React.FC<TerminalLogsPageProps> = ({
               type="button"
               onClick={() => setIsPaused((paused) => !paused)}
               aria-pressed={isPaused}
-              className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 ${isPaused
+              className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${isPaused
                 ? 'border-emerald-400/25 bg-emerald-400/[0.08] text-emerald-200 hover:bg-emerald-400/[0.14]'
                 : 'border-amber-400/25 bg-amber-400/[0.07] text-amber-200 hover:bg-amber-400/[0.12]'
                 }`}
@@ -393,7 +393,7 @@ export const TerminalLogsPage: React.FC<TerminalLogsPageProps> = ({
               onClick={handleClear}
               disabled={!visibleLogs}
               title={TERMINAL_PAGE_STRINGS.clearTerminal}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-white/[0.09] bg-white/[0.04] px-3 text-xs font-medium text-slate-300 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-white/[0.09] bg-white/[0.04] px-3 text-xs font-medium text-slate-300 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{TERMINAL_PAGE_STRINGS.clearTerminal}</span>
@@ -403,7 +403,7 @@ export const TerminalLogsPage: React.FC<TerminalLogsPageProps> = ({
               type="button"
               onClick={handleCopy}
               disabled={!visibleLogs.trim()}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-sky-400/25 bg-sky-400/[0.09] px-3 text-xs font-medium text-sky-200 transition-colors hover:bg-sky-400/[0.15] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-emerald-400/25 bg-emerald-400/[0.09] px-3 text-xs font-medium text-emerald-200 transition-colors hover:bg-emerald-400/[0.15] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {copied ? (
                 <Check className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
@@ -430,11 +430,11 @@ export const TerminalLogsPage: React.FC<TerminalLogsPageProps> = ({
               <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/90" />
             </div>
             <div className="min-w-0 border-l border-white/[0.1] pl-3">
-              <p className="truncate font-mono text-[11px] text-slate-300" title={currentService?.name ?? 'Terminal'}>
+              <p className="truncate font-mono text-xs text-slate-300" title={currentService?.name ?? 'Terminal'}>
                 {currentService?.name ?? 'No service selected'}
                 {currentService?.engineContainerId ? ` (${currentService.engineContainerId.slice(0, 12)})` : ''}
               </p>
-              {/* <p className="truncate font-mono text-[10px] text-slate-500">
+              {/* <p className="truncate font-mono text-xs text-slate-500">
                 {currentService?.engineContainerId ? 'Container ID' : 'Container runtime'}
               </p> */}
             </div>
@@ -445,15 +445,15 @@ export const TerminalLogsPage: React.FC<TerminalLogsPageProps> = ({
               type="button"
               onClick={() => setAutoScroll((enabled) => !enabled)}
               aria-pressed={autoScroll}
-              className={`inline-flex min-h-8 items-center gap-2 rounded-lg border px-2.5 py-1.5 font-mono text-[10px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 ${autoScroll
-                ? 'border-sky-400/25 bg-sky-400/[0.08] text-sky-200'
+              className={`inline-flex min-h-8 items-center gap-2 rounded-lg border px-2.5 py-1.5 font-mono text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${autoScroll
+                ? 'border-emerald-400/25 bg-emerald-400/[0.08] text-emerald-200'
                 : 'border-white/[0.09] bg-white/[0.03] text-slate-400 hover:text-slate-200'
                 }`}
             >
-              <span className={`h-1.5 w-1.5 rounded-full ${autoScroll ? 'bg-sky-300' : 'bg-slate-500'}`} aria-hidden="true" />
+              <span className={`h-1.5 w-1.5 rounded-full ${autoScroll ? 'bg-emerald-300' : 'bg-slate-500'}`} aria-hidden="true" />
               Auto-scroll {autoScroll ? 'On' : 'Off'}
             </button>
-            <span className="inline-flex min-h-8 items-center rounded-lg border border-white/[0.07] bg-black/20 px-2.5 py-1.5 font-mono text-[10px] text-slate-400">
+            <span className="inline-flex min-h-8 items-center rounded-lg border border-white/[0.07] bg-black/20 px-2.5 py-1.5 font-mono text-xs text-slate-400">
               {TERMINAL_PAGE_STRINGS.linesCount(logLines.length)}
             </span>
             <button
@@ -462,7 +462,7 @@ export const TerminalLogsPage: React.FC<TerminalLogsPageProps> = ({
               disabled={!selectedServiceId || isPaused}
               title="Refresh logs now"
               aria-label="Refresh logs now"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-slate-400 transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-slate-400 transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -476,18 +476,18 @@ export const TerminalLogsPage: React.FC<TerminalLogsPageProps> = ({
           role="log"
           aria-label="Container log output"
           aria-live="off"
-          className="min-h-0 flex-1 overflow-auto overscroll-contain bg-[#03060f] p-3 font-mono text-[11px] leading-5 text-slate-300 sm:p-4 sm:text-xs"
+          className="min-h-0 flex-1 overflow-auto overscroll-contain bg-[#03060f] p-3 font-mono text-xs leading-5 text-slate-300 sm:p-4 sm:text-xs"
         >
           {isLoading && !visibleLogs ? (
             <div role="status" className="flex h-full min-h-56 flex-col items-center justify-center gap-3 text-center text-slate-400">
-              <RefreshCw className="h-5 w-5 animate-spin text-sky-400" aria-hidden="true" />
+              <RefreshCw className="h-5 w-5 animate-spin text-emerald-400" aria-hidden="true" />
               <span className="text-xs">{TERMINAL_PAGE_STRINGS.connecting}</span>
             </div>
           ) : fetchError && !visibleLogs ? (
             <div className="flex h-full min-h-56 flex-col items-center justify-center gap-3 px-4 text-center">
               <div className="rounded-xl border border-rose-400/20 bg-rose-400/[0.07] px-4 py-3">
                 <p className="text-xs font-medium text-rose-300">Unable to load container logs</p>
-                <p className="mt-1 text-[11px] text-slate-400">{fetchError}</p>
+                <p className="mt-1 text-xs text-slate-400">{fetchError}</p>
                 <button
                   type="button"
                   onClick={() => setRefreshToken((token) => token + 1)}
@@ -508,7 +508,7 @@ export const TerminalLogsPage: React.FC<TerminalLogsPageProps> = ({
                 <p className="text-xs font-medium text-slate-300">
                   {currentService ? TERMINAL_PAGE_STRINGS.noLogsRecorded : 'Select a service to view its logs'}
                 </p>
-                <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                <p className="mt-1 text-xs leading-relaxed text-slate-500">
                   {isPaused
                     ? 'The stream is paused. Resume it to fetch new output.'
                     : currentService
@@ -537,7 +537,7 @@ export const TerminalLogsPage: React.FC<TerminalLogsPageProps> = ({
                     key={`${index}-${line.slice(0, 24)}`}
                     className={`group grid min-w-0 grid-cols-[2rem_minmax(0,1fr)] gap-3 rounded-md px-1.5 py-0.5 ${lineColor} hover:bg-white/[0.025]`}
                   >
-                    <span className="select-none text-right text-[10px] tabular-nums text-slate-600" aria-hidden="true">
+                    <span className="select-none text-right text-xs tabular-nums text-slate-600" aria-hidden="true">
                       {index + 1}
                     </span>
                     <span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{line || ' '}</span>
@@ -549,10 +549,10 @@ export const TerminalLogsPage: React.FC<TerminalLogsPageProps> = ({
         </div>
 
         {/* Footer telemetry */}
-        <footer className="flex flex-col gap-2 border-t border-white/[0.07] bg-[#080d19] px-4 py-3 text-[10px] sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4 sm:gap-y-2 sm:text-[11px]">
+        <footer className="flex flex-col gap-2 border-t border-white/[0.07] bg-[#080d19] px-4 py-3 text-xs sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4 sm:gap-y-2 sm:text-xs">
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
             <span className="inline-flex items-center gap-1.5 text-slate-300">
-              <Activity className="h-3.5 w-3.5 shrink-0 text-sky-400" aria-hidden="true" />
+              <Activity className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
               <span>Engine :{currentService?.enginePort ?? '—'}</span>
             </span>
             {currentService?.uiPort != null && (

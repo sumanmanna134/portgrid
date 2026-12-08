@@ -37,6 +37,13 @@ export const RedisBlueprint: ServiceBlueprint = {
     },
     note: 'Visual key-value explorer. Direct zero-login access to localhost Redis engine.',
   },
+  healthCheck: {
+    type: 'exec',
+    command: ['redis-cli', 'ping'],
+    interval: 5,
+    timeout: 3,
+    retries: 3,
+  },
   connectionFormatters: {
     uri: 'redis://:{{GENERATED_PASSWORD}}@localhost:{{ENGINE_PORT}}',
     envSnippet: `REDIS_HOST=localhost

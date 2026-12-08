@@ -56,7 +56,7 @@ export const LogsModal: React.FC<LogsModalProps> = ({ service, onClose }) => {
             <div>
               <h3 className="text-sm font-semibold text-white tracking-tight flex items-center gap-2">
                 <span>{service.name}</span>
-                <span className="text-[10px] font-mono text-slate-500 px-2 py-0.5 rounded bg-white/[0.04]">
+                <span className="text-xs font-mono text-slate-500 px-2 py-0.5 rounded bg-white/[0.04]">
                   {LOGS_MODAL_STRINGS.streamLabel}
                 </span>
               </h3>
@@ -69,7 +69,7 @@ export const LogsModal: React.FC<LogsModalProps> = ({ service, onClose }) => {
               className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-white/[0.08] transition-colors"
               title={LOGS_MODAL_STRINGS.refreshTooltip}
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-sky-400' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-emerald-400' : ''}`} />
             </button>
             <button
               onClick={copyLogs}
@@ -89,11 +89,11 @@ export const LogsModal: React.FC<LogsModalProps> = ({ service, onClose }) => {
 
         {/* Log Viewer Terminal Screen */}
         <div className="flex-1 p-5 bg-[#05080f] overflow-y-auto font-mono text-xs text-slate-300 leading-relaxed select-text">
-          <pre className="whitespace-pre-wrap break-all text-[11px] font-mono">{logs}</pre>
+          <pre className="whitespace-pre-wrap break-all text-xs font-mono">{logs}</pre>
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3 bg-white/[0.02] border-t border-white/[0.06] flex justify-between items-center text-[11px] text-slate-500">
+        <div className="px-6 py-3 bg-white/[0.02] border-t border-white/[0.06] flex justify-between items-center text-xs text-slate-500">
           <span>{LOGS_MODAL_STRINGS.tailNotice}</span>
           <button
             onClick={onClose}

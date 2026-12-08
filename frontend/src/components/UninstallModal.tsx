@@ -105,14 +105,14 @@ export const UninstallModal: React.FC<UninstallModalProps> = ({
                   <span className="text-xs font-semibold text-emerald-300">
                     {UNINSTALL_MODAL_STRINGS.ticketActivePrefix(createdTicket.id)}
                   </span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                  <span className="text-xs font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
                     {UNINSTALL_MODAL_STRINGS.pendingCheckerBadge}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-300 leading-relaxed">
+                <p className="text-xs text-slate-300 leading-relaxed">
                   {UNINSTALL_MODAL_STRINGS.ticketNotice(service.name)}
                 </p>
-                <div className="text-[10px] font-mono text-slate-400 pt-1 border-t border-white/[0.06]">
+                <div className="text-xs font-mono text-slate-400 pt-1 border-t border-white/[0.06]">
                   <div>
                     {UNINSTALL_MODAL_STRINGS.makerPrefix} {createdTicket.maker.userId} ({createdTicket.maker.ipAddress})
                   </div>
@@ -125,8 +125,8 @@ export const UninstallModal: React.FC<UninstallModalProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center space-x-2 text-[11px] text-slate-400">
-                <Lock className="w-3.5 h-3.5 text-sky-400" />
+              <div className="flex items-center space-x-2 text-xs text-slate-400">
+                <Lock className="w-3.5 h-3.5 text-emerald-400" />
                 <span>{UNINSTALL_MODAL_STRINGS.fourEyesPrincipleNotice}</span>
               </div>
             </div>
@@ -144,7 +144,7 @@ export const UninstallModal: React.FC<UninstallModalProps> = ({
                       {stage === 2 && UNINSTALL_MODAL_STRINGS.step2Title}
                       {stage === 3 && UNINSTALL_MODAL_STRINGS.step3Title}
                     </div>
-                    <div className="text-[11px] text-slate-400">
+                    <div className="text-xs text-slate-400">
                       {stage === 1 && UNINSTALL_MODAL_STRINGS.step1Desc}
                       {stage === 2 &&
                         (removeVolumes
@@ -175,7 +175,7 @@ export const UninstallModal: React.FC<UninstallModalProps> = ({
                 </div>
               </div>
 
-              <div className="space-y-2 text-[11px] text-slate-400">
+              <div className="space-y-2 text-xs text-slate-400">
                 <div className="flex items-center space-x-2">
                   <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-ping"></span>
                   <span>{UNINSTALL_MODAL_STRINGS.executingSafetyWindow}</span>
@@ -195,7 +195,7 @@ export const UninstallModal: React.FC<UninstallModalProps> = ({
             /* STATE 3: Confirmation View */
             <>
               {makerCheckerEnabled && (
-                <div className="p-3.5 bg-amber-500/[0.08] border border-amber-500/25 rounded-2xl space-y-1 text-[11px] text-amber-200">
+                <div className="p-3.5 bg-amber-500/[0.08] border border-amber-500/25 rounded-2xl space-y-1 text-xs text-amber-200">
                   <div className="font-semibold flex items-center gap-1.5 text-amber-300">
                     <ShieldAlert className="w-4 h-4" />
                     <span>{UNINSTALL_MODAL_STRINGS.fourEyesEnforcedTitle}</span>
@@ -215,7 +215,7 @@ export const UninstallModal: React.FC<UninstallModalProps> = ({
                 onClick={() => setRemoveVolumes(!removeVolumes)}
                 className="flex items-start space-x-3 p-3.5 bg-black/50 rounded-2xl border border-white/[0.06] cursor-pointer hover:border-white/[0.12] transition-colors select-none"
               >
-                <div className="pt-0.5 text-sky-400">
+                <div className="pt-0.5 text-emerald-400">
                   {removeVolumes ? (
                     <CheckSquare className="w-4 h-4 text-rose-400" />
                   ) : (
@@ -226,7 +226,7 @@ export const UninstallModal: React.FC<UninstallModalProps> = ({
                   <span className="font-semibold text-xs text-white block">
                     {UNINSTALL_MODAL_STRINGS.purgeStorageTitle}
                   </span>
-                  <span className="text-[11px] text-slate-400 leading-normal block mt-0.5">
+                  <span className="text-xs text-slate-400 leading-normal block mt-0.5">
                     {UNINSTALL_MODAL_STRINGS.purgeStorageDesc(
                       service.volumes?.join(', ') || UNINSTALL_MODAL_STRINGS.noneVolumes
                     )}
@@ -272,28 +272,17 @@ export const UninstallModal: React.FC<UninstallModalProps> = ({
               <button
                 onClick={() => onConfirm(service.id, removeVolumes)}
                 disabled={isUninstalling}
-                className={`px-4 py-2 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition-all shadow-sm ${
-                  isUninstalling
-                    ? 'bg-rose-950/60 text-rose-300/60 cursor-not-allowed border border-rose-500/20 shadow-none'
-                    : makerCheckerEnabled
-                    ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 active:scale-95'
-                    : 'bg-rose-600 hover:bg-rose-500 text-white active:scale-95'
-                }`}
+                className="px-4 py-2 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition-all shadow-sm bg-rose-600 hover:bg-rose-500 text-white active:scale-95 disabled:opacity-50"
               >
                 {isUninstalling ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>{UNINSTALL_MODAL_STRINGS.deProvisioningButton}</span>
-                  </>
-                ) : makerCheckerEnabled ? (
-                  <>
-                    <UserCheck className="w-3.5 h-3.5" />
-                    <span>{UNINSTALL_MODAL_STRINGS.submitDualAuth}</span>
+                    <span>De-provisioning & Purging Docker...</span>
                   </>
                 ) : (
                   <>
                     <Trash2 className="w-3.5 h-3.5" />
-                    <span>{UNINSTALL_MODAL_STRINGS.confirmUninstall}</span>
+                    <span>Delete & Purge Docker</span>
                   </>
                 )}
               </button>

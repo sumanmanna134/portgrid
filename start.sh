@@ -29,7 +29,9 @@ FRONTEND_PID=""
 QA_CONTAINER_NAME="portgrid-qa"
 
 log() {
-  printf '[%s] [%s] %s\n' "$(date '+%H:%M:%S')" "${TARGET_ENV^^}" "$*"
+  local env_upper
+  env_upper=$(printf '%s' "${TARGET_ENV}" | tr '[:lower:]' '[:upper:]')
+  printf '[%s] [%s] %s\n' "$(date '+%H:%M:%S')" "${env_upper}" "$*"
 }
 
 die() {

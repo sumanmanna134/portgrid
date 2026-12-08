@@ -1,6 +1,6 @@
 {
   "name": "@portgrid/cli",
-  "version": "1.2.5",
+  "version": "1.2.6-beta",
   "description": "PortGrid: Local Developer Infrastructure Orchestrator & PaaS",
   "bin": {
     "portgrid": "bin/portgrid.js",
@@ -12,7 +12,7 @@
   ],
   "scripts": {
     "dev:backend": "npm --prefix backend run start:dev",
-    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:frontend": "npm --prefix frontend run dev --",
     "build": "npm --prefix backend run build && npm --prefix frontend run build",
     "start": "npm --prefix backend run start:prod",
     "cli": "node ./bin/portgrid.js",

@@ -112,11 +112,11 @@ export const ThreeDClusterStage: React.FC<ThreeDClusterStageProps> = ({
         uiPort: 8080,
         security: HOMEPAGE_STRINGS.blockKafkaSecurity,
         storage: HOMEPAGE_STRINGS.blockKafkaVolume,
-        accentColor: '#0ea5e9', // Sky
-        glowColor: 'rgba(14, 165, 233, 0.45)',
-        borderColor: 'rgba(14, 165, 233, 0.5)',
+        accentColor: '#059669', // Sky
+        glowColor: 'rgba(0, 229, 153, 0.45)',
+        borderColor: 'rgba(0, 229, 153, 0.5)',
         bgFace: 'rgba(12, 74, 110, 0.4)',
-        icon: <Layers className="w-5 h-5 text-sky-400" />,
+        icon: <Layers className="w-5 h-5 text-emerald-400" />,
         coords: { x: 0, y: -90, z: -80 },
         explodedCoords: { x: 0, y: -170, z: -150 },
       },
@@ -160,9 +160,9 @@ export const ThreeDClusterStage: React.FC<ThreeDClusterStageProps> = ({
         port: 2375,
         security: HOMEPAGE_STRINGS.blockDockerSecurity,
         storage: HOMEPAGE_STRINGS.blockDockerVolume,
-        accentColor: '#38bdf8', // Light Cyan
-        glowColor: 'rgba(56, 189, 248, 0.45)',
-        borderColor: 'rgba(56, 189, 248, 0.5)',
+        accentColor: '#00e599', // Light Cyan
+        glowColor: 'rgba(0, 229, 153, 0.45)',
+        borderColor: 'rgba(0, 229, 153, 0.5)',
         bgFace: 'rgba(14, 116, 144, 0.4)',
         icon: <Cpu className="w-5 h-5 text-cyan-400" />,
         coords: { x: 0, y: 20, z: 0 }, // Center Hub Core
@@ -215,7 +215,7 @@ export const ThreeDClusterStage: React.FC<ThreeDClusterStageProps> = ({
 
           if (dist < 110) {
             ctx.beginPath();
-            ctx.strokeStyle = `rgba(14, 165, 233, ${0.15 * (1 - dist / 110)})`;
+            ctx.strokeStyle = `rgba(0, 229, 153, ${0.15 * (1 - dist / 110)})`;
             ctx.lineWidth = 0.6;
             ctx.moveTo(particles[i].x, particles[i].y);
             ctx.lineTo(particles[j].x, particles[j].y);
@@ -234,7 +234,7 @@ export const ThreeDClusterStage: React.FC<ThreeDClusterStageProps> = ({
 
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(56, 189, 248, ${p.alpha})`;
+        ctx.fillStyle = `rgba(0, 229, 153, ${p.alpha})`;
         ctx.fill();
       });
 
@@ -297,7 +297,7 @@ export const ThreeDClusterStage: React.FC<ThreeDClusterStageProps> = ({
           onClick={() => setIsAutoRotate(!isAutoRotate)}
           className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all ${
             isAutoRotate
-              ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30 shadow-sm'
+              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shadow-sm'
               : 'text-slate-400 hover:text-white hover:bg-white/[0.05]'
           }`}
           title={isAutoRotate ? HOMEPAGE_STRINGS.pauseRotateButton : HOMEPAGE_STRINGS.autoRotateButton}
@@ -312,7 +312,7 @@ export const ThreeDClusterStage: React.FC<ThreeDClusterStageProps> = ({
           onClick={() => setIsExploded(!isExploded)}
           className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
             isExploded
-              ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30 shadow-sm'
+              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shadow-sm'
               : 'text-slate-400 hover:text-white hover:bg-white/[0.05]'
           }`}
           title={isExploded ? HOMEPAGE_STRINGS.compactViewButton : HOMEPAGE_STRINGS.explodedViewButton}
@@ -338,7 +338,7 @@ export const ThreeDClusterStage: React.FC<ThreeDClusterStageProps> = ({
           <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
           <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
         </span>
-        <span className="text-[11px] font-mono text-slate-300">
+        <span className="text-xs font-mono text-slate-300">
           {HOMEPAGE_STRINGS.meshBadge(6)}
         </span>
       </div>
@@ -366,15 +366,15 @@ export const ThreeDClusterStage: React.FC<ThreeDClusterStageProps> = ({
             className="absolute -top-[250px] -left-[250px] w-[500px] h-[500px] rounded-full preserve-3d pointer-events-none"
             style={{
               transform: 'rotateX(90deg) translateZ(-130px)',
-              background: 'radial-gradient(circle, rgba(14,165,233,0.12) 0%, rgba(99,102,241,0.05) 50%, transparent 75%)',
+              background: 'radial-gradient(circle, rgba(0, 229, 153,0.12) 0%, rgba(99,102,241,0.05) 50%, transparent 75%)',
               border: '1px solid rgba(255,255,255,0.06)',
-              boxShadow: '0 0 80px rgba(14,165,233,0.1)',
+              boxShadow: '0 0 80px rgba(0, 229, 153,0.1)',
             }}
           >
             {/* Concentric telemetry rings */}
-            <div className="absolute inset-8 rounded-full border border-sky-500/10" />
-            <div className="absolute inset-24 rounded-full border border-dashed border-sky-500/15" />
-            <div className="absolute inset-40 rounded-full border border-sky-500/10" />
+            <div className="absolute inset-8 rounded-full border border-emerald-500/10" />
+            <div className="absolute inset-24 rounded-full border border-dashed border-emerald-500/15" />
+            <div className="absolute inset-40 rounded-full border border-emerald-500/10" />
           </div>
 
           {/* Render All 6 3D Isometric Prism Cubes */}
@@ -433,7 +433,7 @@ export const ThreeDClusterStage: React.FC<ThreeDClusterStageProps> = ({
                     </div>
 
                     <span
-                      className="text-[9px] font-mono px-1.5 py-0.5 rounded-full font-bold border"
+                      className="text-xs font-mono px-1.5 py-0.5 rounded-full font-bold border"
                       style={{
                         backgroundColor: `${block.accentColor}20`,
                         color: block.accentColor,
@@ -445,10 +445,10 @@ export const ThreeDClusterStage: React.FC<ThreeDClusterStageProps> = ({
                   </div>
 
                   <div>
-                    <h5 className="text-[11px] font-bold text-white leading-tight truncate">
+                    <h5 className="text-xs font-bold text-white leading-tight truncate">
                       {block.name}
                     </h5>
-                    <div className="flex items-center justify-between mt-0.5 text-[9px] font-mono text-slate-400">
+                    <div className="flex items-center justify-between mt-0.5 text-xs font-mono text-slate-400">
                       <span className="truncate">{block.category}</span>
                       {isRunning && (
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
@@ -530,8 +530,8 @@ export const ThreeDClusterStage: React.FC<ThreeDClusterStageProps> = ({
 
       {/* Bottom Interactive Navigation / Hint Bar */}
       <div className="relative z-30 px-6 py-3.5 bg-black/40 border-t border-white/[0.08] backdrop-blur-md flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-        <div className="flex items-center space-x-2 text-slate-400 text-[11px]">
-          <Sparkles className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+        <div className="flex items-center space-x-2 text-slate-400 text-xs">
+          <Sparkles className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
           <span>{HOMEPAGE_STRINGS.dragHint}</span>
         </div>
 
@@ -541,7 +541,7 @@ export const ThreeDClusterStage: React.FC<ThreeDClusterStageProps> = ({
             <button
               key={b.id}
               onClick={() => onSelectBlock?.(b.id)}
-              className={`px-2.5 py-1 rounded-xl text-[11px] font-medium transition-all ${
+              className={`px-2.5 py-1 rounded-xl text-xs font-medium transition-all ${
                 selectedBlockId === b.id
                   ? 'bg-white/[0.15] text-white shadow-sm border border-white/[0.2]'
                   : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'

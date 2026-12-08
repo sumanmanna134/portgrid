@@ -38,6 +38,13 @@ export const PostgresBlueprint: ServiceBlueprint = {
     },
     note: 'Auto-configured web UI for PostgreSQL. Login: admin@portgrid.com with generated password. Host: {{ENGINE_HOST}}',
   },
+  healthCheck: {
+    type: 'exec',
+    command: ['pg_isready', '-U', 'postgres', '-d', 'devdb'],
+    interval: 5,
+    timeout: 3,
+    retries: 5,
+  },
   connectionFormatters: {
     uri: 'postgresql://postgres:{{GENERATED_PASSWORD}}@localhost:{{ENGINE_PORT}}/devdb',
     jdbc: 'jdbc:postgresql://localhost:{{ENGINE_PORT}}/devdb?user=postgres&password={{GENERATED_PASSWORD}}',

@@ -1,3 +1,19 @@
+export interface AdditionalPortSpec {
+  defaultHostPort: number;
+  containerPort: number;
+  name?: string;
+  isUi?: boolean;
+  protocol?: 'tcp' | 'udp';
+}
+
+export interface PortBindingInfo {
+  hostPort: number;
+  containerPort: number;
+  name?: string;
+  isUi?: boolean;
+  protocol?: 'tcp' | 'udp';
+}
+
 export interface ServiceBlueprint {
   id: string;
   name: string;
@@ -10,6 +26,7 @@ export interface ServiceBlueprint {
     image: string;
     defaultPort: number;
     internalPort?: number;
+    additionalPorts?: AdditionalPortSpec[];
     env: Record<string, string>;
     volumes?: Array<{ name: string; mountPath: string }>;
     cmd?: string[];
@@ -39,8 +56,11 @@ export interface InstalledServiceInstance {
   createdAt: string;
   enginePort: number;
   uiPort?: number;
+  ports?: PortBindingInfo[];
   engineContainerId?: string;
   uiContainerId?: string;
+  engineContainerName?: string;
+  uiContainerName?: string;
   volumes: string[];
   secrets: Record<string, string>;
   connectionStrings: {
@@ -49,6 +69,9 @@ export interface InstalledServiceInstance {
     envSnippet: string;
   };
   uiUrl?: string;
+  workspaceId?: string;
+  projectName?: string;
+  projectId?: string;
 }
 
 export interface ContainerMetrics {
@@ -95,4 +118,17 @@ export interface GovernanceSettings {
   makerCheckerEnabled: boolean;
   cryptoShreddingEnabled: boolean;
   securityProfile: 'STANDARD' | 'BANK_GRADE_STRICT';
+}
+
+export interface ProjectItem {
+  id: string;
+  name: string;
+  description?: string;
+  environment?: 'development' | 'staging' | 'production' | string;
+  workspaceId: string;
+  dockerGroupName?: string;
+  createdAt: string;
+  updatedAt?: string;
+  servicesCount?: number;
+  runningCount?: number;
 }

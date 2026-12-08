@@ -12,8 +12,9 @@ import {
   Plus,
   Trash2,
   Server,
+  Network,
 } from 'lucide-react';
-import { ServiceBlueprint } from '../types';
+import { ServiceBlueprint, AdditionalPortSpec } from '../types';
 import { WORKFLOW_MODAL_STRINGS, COMMON_STRINGS } from '../constants/strings';
 
 interface WorkflowEditorModalProps {
@@ -72,6 +73,9 @@ const TEMPLATES: Record<string, Partial<ServiceBlueprint>> = {
       image: 'clickhouse/clickhouse-server:latest',
       defaultPort: 8123,
       internalPort: 8123,
+      additionalPorts: [
+        { name: 'Native TCP', defaultHostPort: 9000, containerPort: 9000, protocol: 'tcp', isUi: false },
+      ],
       env: {
         CLICKHOUSE_USER: 'default',
         CLICKHOUSE_PASSWORD: '{{GENERATED_PASSWORD}}',
@@ -136,6 +140,10 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
   // Engine state
   const [engineImage, setEngineImage] = useState('');
   const [enginePort, setEnginePort] = useState('8080');
+  const [engineInternalPort, setEngineInternalPort] = useState('8080');
+  const [additionalPorts, setAdditionalPorts] = useState<
+    Array<{ name: string; defaultHostPort: string; containerPort: string; protocol: 'tcp' | 'udp'; isUi: boolean }>
+  >([]);
   const [engineNamePrefix, setEngineNamePrefix] = useState('portgrid-app');
   const [engineEnvKeys, setEngineEnvKeys] = useState<{ key: string; value: string }[]>([
     { key: 'APP_ENV', value: 'development' },
@@ -169,7 +177,18 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
     setDescription(bp.description || '');
 
     setEngineImage(bp.engine?.image || '');
-    setEnginePort(String(bp.engine?.defaultPort || 8080));
+    const primaryDefaultPort = bp.engine?.defaultPort || 8080;
+    setEnginePort(String(primaryDefaultPort));
+    setEngineInternalPort(String(bp.engine?.internalPort || primaryDefaultPort));
+    setAdditionalPorts(
+      (bp.engine?.additionalPorts || []).map((p) => ({
+        name: p.name || `Port ${p.containerPort}`,
+        defaultHostPort: String(p.defaultHostPort),
+        containerPort: String(p.containerPort),
+        protocol: p.protocol === 'udp' ? 'udp' : 'tcp',
+        isUi: !!p.isUi,
+      })),
+    );
     setEngineNamePrefix(bp.engine?.namePrefix || 'portgrid-app');
     const envs = bp.engine?.env
       ? Object.entries(bp.engine.env).map(([k, v]) => ({ key: k, value: v }))
@@ -231,6 +250,37 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
       ? [{ name: `portgrid_${id.toLowerCase().replace(/[^a-z0-9]/g, '_')}_data`, mountPath: engineVolumeMount.trim() }]
       : undefined;
 
+    const parsedPrimaryPort = parseInt(enginePort, 10);
+    if (!Number.isInteger(parsedPrimaryPort) || parsedPrimaryPort < 1 || parsedPrimaryPort > 65535) {
+      throw new Error('Primary host port must be between 1 and 65535.');
+    }
+    const parsedInternalPort = engineInternalPort.trim()
+      ? parseInt(engineInternalPort, 10)
+      : parsedPrimaryPort;
+    if (!Number.isInteger(parsedInternalPort) || parsedInternalPort < 1 || parsedInternalPort > 65535) {
+      throw new Error('Primary container internal port must be between 1 and 65535.');
+    }
+
+    const parsedAdditionalPorts: AdditionalPortSpec[] = [];
+    for (const row of additionalPorts) {
+      if (!row.defaultHostPort && !row.containerPort) continue;
+      const hPort = parseInt(row.defaultHostPort || row.containerPort, 10);
+      const cPort = parseInt(row.containerPort || row.defaultHostPort, 10);
+      if (!Number.isInteger(hPort) || hPort < 1 || hPort > 65535) {
+        throw new Error(`Additional port "${row.name || row.defaultHostPort}" host port must be between 1 and 65535.`);
+      }
+      if (!Number.isInteger(cPort) || cPort < 1 || cPort > 65535) {
+        throw new Error(`Additional port "${row.name || row.containerPort}" container port must be between 1 and 65535.`);
+      }
+      parsedAdditionalPorts.push({
+        name: row.name.trim() || `Port ${cPort}`,
+        defaultHostPort: hPort,
+        containerPort: cPort,
+        protocol: row.protocol === 'udp' ? 'udp' : 'tcp',
+        isUi: !!row.isUi,
+      });
+    }
+
     const bp: ServiceBlueprint = {
       id: id.trim().toLowerCase(),
       name: name.trim(),
@@ -241,8 +291,9 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
       engine: {
         namePrefix: engineNamePrefix.trim() || `portgrid-${id.toLowerCase()}`,
         image: engineImage.trim(),
-        defaultPort: parseInt(enginePort, 10) || 8080,
-        internalPort: parseInt(enginePort, 10) || 8080,
+        defaultPort: parsedPrimaryPort,
+        internalPort: parsedInternalPort,
+        ...(parsedAdditionalPorts.length > 0 ? { additionalPorts: parsedAdditionalPorts } : {}),
         env: envMap,
         volumes,
       },
@@ -293,7 +344,7 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
         {/* Header */}
         <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between bg-white/[0.02]">
           <div className="flex items-center space-x-3.5">
-            <div className="p-2 bg-sky-500/10 border border-sky-500/20 rounded-lg text-sky-400">
+            <div className="p-2 bg-emerald-500/10 border border-emerald-500/20 rounded-lg text-emerald-400">
               <Code2 className="w-5 h-5" />
             </div>
             <div>
@@ -312,7 +363,7 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
               <button
                 onClick={() => setEditorMode('form')}
                 className={`px-3 py-1 rounded-lg font-medium transition-colors ${
-                  editorMode === 'form' ? 'bg-sky-500 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                  editorMode === 'form' ? 'bg-emerald-500 text-white shadow-sm' : 'text-slate-400 hover:text-white'
                 }`}
               >
                 {WORKFLOW_MODAL_STRINGS.formModeTab}
@@ -326,7 +377,7 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
                   setEditorMode('json');
                 }}
                 className={`px-3 py-1 rounded-lg font-medium transition-colors flex items-center gap-1 ${
-                  editorMode === 'json' ? 'bg-sky-500 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                  editorMode === 'json' ? 'bg-emerald-500 text-white shadow-sm' : 'text-slate-400 hover:text-white'
                 }`}
               >
                 <Code2 className="w-3.5 h-3.5" />
@@ -389,7 +440,7 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
               {/* Section 1: Basic Information */}
               <div className="space-y-3">
                 <h4 className="font-bold text-white text-sm border-b border-slate-800 pb-1.5 flex items-center gap-1.5">
-                  <Sliders className="w-4 h-4 text-sky-400" />
+                  <Sliders className="w-4 h-4 text-emerald-400" />
                   {WORKFLOW_MODAL_STRINGS.sec1Title}
                 </h4>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -401,7 +452,7 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
                       value={id}
                       onChange={(e) => setId(e.target.value)}
                       placeholder={WORKFLOW_MODAL_STRINGS.serviceIdPlaceholder}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white placeholder-slate-600 focus:outline-none focus:border-sky-500 font-mono disabled:opacity-50"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500 font-mono disabled:opacity-50"
                     />
                   </div>
                   <div>
@@ -411,7 +462,7 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder={WORKFLOW_MODAL_STRINGS.displayNamePlaceholder}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white placeholder-slate-600 focus:outline-none focus:border-sky-500 font-medium"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500 font-medium"
                     />
                   </div>
                   <div>
@@ -419,7 +470,7 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
                     <select
                       value={category}
                       onChange={(e) => setCategory(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white focus:outline-none focus:border-sky-500"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white focus:outline-none focus:border-emerald-500"
                     >
                       <option value="Database">Database</option>
                       <option value="Cache">Cache</option>
@@ -436,7 +487,7 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
                     <select
                       value={icon}
                       onChange={(e) => setIcon(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white focus:outline-none focus:border-sky-500"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white focus:outline-none focus:border-emerald-500"
                     >
                       <option value="Database">Database</option>
                       <option value="Zap">Zap (Lightning/Cache)</option>
@@ -453,7 +504,7 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder={WORKFLOW_MODAL_STRINGS.descriptionPlaceholder}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white placeholder-slate-600 focus:outline-none focus:border-sky-500"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
                   />
                 </div>
               </div>
@@ -464,7 +515,7 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
                   <FileCode className="w-4 h-4 text-emerald-400" />
                   {WORKFLOW_MODAL_STRINGS.sec2Title}
                 </h4>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                   <div className="md:col-span-2">
                     <label className="block text-slate-400 mb-1 font-semibold">{WORKFLOW_MODAL_STRINGS.dockerImageLabel}</label>
                     <input
@@ -472,19 +523,166 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
                       value={engineImage}
                       onChange={(e) => setEngineImage(e.target.value)}
                       placeholder={WORKFLOW_MODAL_STRINGS.dockerImagePlaceholder}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white font-mono placeholder-slate-600 focus:outline-none focus:border-sky-500"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white font-mono placeholder-slate-600 focus:outline-none focus:border-emerald-500"
                     />
                   </div>
                   <div>
-                    <label className="block text-slate-400 mb-1 font-semibold">{WORKFLOW_MODAL_STRINGS.defaultPortLabel}</label>
+                    <label className="block text-slate-400 mb-1 font-semibold">Primary Host Port</label>
                     <input
                       type="number"
+                      min={1}
+                      max={65535}
                       value={enginePort}
-                      onChange={(e) => setEnginePort(e.target.value)}
+                      onChange={(e) => {
+                        setEnginePort(e.target.value);
+                        if (!engineInternalPort || engineInternalPort === enginePort) {
+                          setEngineInternalPort(e.target.value);
+                        }
+                      }}
                       placeholder={WORKFLOW_MODAL_STRINGS.defaultPortPlaceholder}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white font-mono placeholder-slate-600 focus:outline-none focus:border-sky-500"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white font-mono placeholder-slate-600 focus:outline-none focus:border-emerald-500"
                     />
                   </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1 font-semibold">Container Port</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={65535}
+                      value={engineInternalPort}
+                      onChange={(e) => setEngineInternalPort(e.target.value)}
+                      placeholder={enginePort || '8080'}
+                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white font-mono placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                </div>
+
+                {/* Multi-Port Configuration */}
+                <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800/80 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Network className="w-3.5 h-3.5 text-amber-400" />
+                      <span className="font-semibold text-slate-200 text-xs">
+                        Multi-Port Configuration (Additional Ports)
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAdditionalPorts([
+                          ...additionalPorts,
+                          {
+                            name: '',
+                            defaultHostPort: '',
+                            containerPort: '',
+                            protocol: 'tcp',
+                            isUi: false,
+                          },
+                        ])
+                      }
+                      className="px-2.5 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 font-semibold flex items-center gap-1 text-xs transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Port</span>
+                    </button>
+                  </div>
+
+                  {additionalPorts.length === 0 ? (
+                    <p className="text-xs text-slate-500">
+                      Expose additional TCP/UDP ports from this container (e.g. RabbitMQ management :15672, gRPC :9090, Admin UI :8081).
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-12 gap-2 text-xs font-semibold text-slate-400 px-1">
+                        <span className="col-span-4">Label / Name</span>
+                        <span className="col-span-2">Host Port</span>
+                        <span className="col-span-2">Container Port</span>
+                        <span className="col-span-2">Protocol</span>
+                        <span className="col-span-1 text-center">Web UI</span>
+                        <span className="col-span-1 text-right"></span>
+                      </div>
+                      {additionalPorts.map((portRow, pIdx) => (
+                        <div key={pIdx} className="grid grid-cols-12 gap-2 items-center">
+                          <input
+                            type="text"
+                            value={portRow.name}
+                            onChange={(e) => {
+                              const copy = [...additionalPorts];
+                              copy[pIdx] = { ...copy[pIdx], name: e.target.value };
+                              setAdditionalPorts(copy);
+                            }}
+                            placeholder="e.g. gRPC / Admin"
+                            className="col-span-4 bg-slate-900 border border-slate-800 rounded-lg p-2 text-white text-xs placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+                          />
+                          <input
+                            type="number"
+                            min={1}
+                            max={65535}
+                            value={portRow.defaultHostPort}
+                            onChange={(e) => {
+                              const copy = [...additionalPorts];
+                              copy[pIdx] = {
+                                ...copy[pIdx],
+                                defaultHostPort: e.target.value,
+                                containerPort: copy[pIdx].containerPort || e.target.value,
+                              };
+                              setAdditionalPorts(copy);
+                            }}
+                            placeholder="15672"
+                            className="col-span-2 bg-slate-900 border border-slate-800 rounded-lg p-2 text-white font-mono text-xs placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+                          />
+                          <input
+                            type="number"
+                            min={1}
+                            max={65535}
+                            value={portRow.containerPort}
+                            onChange={(e) => {
+                              const copy = [...additionalPorts];
+                              copy[pIdx] = { ...copy[pIdx], containerPort: e.target.value };
+                              setAdditionalPorts(copy);
+                            }}
+                            placeholder="15672"
+                            className="col-span-2 bg-slate-900 border border-slate-800 rounded-lg p-2 text-white font-mono text-xs placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+                          />
+                          <select
+                            value={portRow.protocol}
+                            onChange={(e) => {
+                              const copy = [...additionalPorts];
+                              copy[pIdx] = { ...copy[pIdx], protocol: e.target.value as 'tcp' | 'udp' };
+                              setAdditionalPorts(copy);
+                            }}
+                            className="col-span-2 bg-slate-900 border border-slate-800 rounded-lg p-2 text-white font-mono text-xs focus:outline-none focus:border-emerald-500"
+                          >
+                            <option value="tcp">TCP</option>
+                            <option value="udp">UDP</option>
+                          </select>
+                          <div className="col-span-1 flex justify-center">
+                            <input
+                              type="checkbox"
+                              checked={portRow.isUi}
+                              onChange={(e) => {
+                                const copy = [...additionalPorts];
+                                copy[pIdx] = { ...copy[pIdx], isUi: e.target.checked };
+                                setAdditionalPorts(copy);
+                              }}
+                              title="Expose as Web Console URL"
+                              className="rounded bg-slate-900 border-slate-700 text-emerald-500 cursor-pointer"
+                            />
+                          </div>
+                          <div className="col-span-1 flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => setAdditionalPorts(additionalPorts.filter((_, i) => i !== pIdx))}
+                              className="p-1.5 text-slate-500 hover:text-red-400 rounded-lg hover:bg-slate-800 transition-colors"
+                              title="Remove port mapping"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -494,7 +692,7 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
                     value={engineVolumeMount}
                     onChange={(e) => setEngineVolumeMount(e.target.value)}
                     placeholder={WORKFLOW_MODAL_STRINGS.volumeMountPlaceholder}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white font-mono placeholder-slate-600 focus:outline-none focus:border-sky-500"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white font-mono placeholder-slate-600 focus:outline-none focus:border-emerald-500"
                   />
                 </div>
 
@@ -505,7 +703,7 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setEngineEnvKeys([...engineEnvKeys, { key: '', value: '' }])}
-                      className="text-sky-400 hover:text-sky-300 flex items-center gap-1 text-[11px]"
+                      className="text-emerald-400 hover:text-emerald-300 flex items-center gap-1 text-xs"
                     >
                       <Plus className="w-3.5 h-3.5" /> {WORKFLOW_MODAL_STRINGS.addVariableButton}
                     </button>
@@ -522,7 +720,7 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
                             setEngineEnvKeys(copy);
                           }}
                           placeholder={WORKFLOW_MODAL_STRINGS.keyPlaceholder}
-                          className="w-1/3 bg-slate-950 border border-slate-800 rounded-lg p-2 text-white font-mono placeholder-slate-600 focus:outline-none focus:border-sky-500"
+                          className="w-1/3 bg-slate-950 border border-slate-800 rounded-lg p-2 text-white font-mono placeholder-slate-600 focus:outline-none focus:border-emerald-500"
                         />
                         <input
                           type="text"
@@ -533,7 +731,7 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
                             setEngineEnvKeys(copy);
                           }}
                           placeholder={WORKFLOW_MODAL_STRINGS.valuePlaceholder}
-                          className="flex-1 bg-slate-950 border border-slate-800 rounded-lg p-2 text-white font-mono placeholder-slate-600 focus:outline-none focus:border-sky-500"
+                          className="flex-1 bg-slate-950 border border-slate-800 rounded-lg p-2 text-white font-mono placeholder-slate-600 focus:outline-none focus:border-emerald-500"
                         />
                         <button
                           type="button"
@@ -560,7 +758,7 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
                       type="checkbox"
                       checked={hasUi}
                       onChange={(e) => setHasUi(e.target.checked)}
-                      className="rounded bg-slate-950 border-slate-800 text-sky-500"
+                      className="rounded bg-slate-950 border-slate-800 text-emerald-500"
                     />
                     <span className="text-slate-300 font-semibold">{WORKFLOW_MODAL_STRINGS.enableWebUiLabel}</span>
                   </label>
@@ -575,7 +773,7 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
                         value={uiName}
                         onChange={(e) => setUiName(e.target.value)}
                         placeholder={WORKFLOW_MODAL_STRINGS.uiConsoleNamePlaceholder}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white placeholder-slate-600 focus:outline-none focus:border-sky-500"
+                        className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
                       />
                     </div>
                     <div>
@@ -585,7 +783,7 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
                         value={uiImage}
                         onChange={(e) => setUiImage(e.target.value)}
                         placeholder={WORKFLOW_MODAL_STRINGS.uiDockerImagePlaceholder}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white font-mono placeholder-slate-600 focus:outline-none focus:border-sky-500"
+                        className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white font-mono placeholder-slate-600 focus:outline-none focus:border-emerald-500"
                       />
                     </div>
                     <div>
@@ -595,7 +793,7 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
                         value={uiPort}
                         onChange={(e) => setUiPort(e.target.value)}
                         placeholder={WORKFLOW_MODAL_STRINGS.uiPortPlaceholder}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white font-mono placeholder-slate-600 focus:outline-none focus:border-sky-500"
+                        className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white font-mono placeholder-slate-600 focus:outline-none focus:border-emerald-500"
                       />
                     </div>
                   </div>
@@ -608,9 +806,9 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
                   <Code2 className="w-4 h-4 text-amber-400" />
                   {WORKFLOW_MODAL_STRINGS.sec4Title}
                 </h4>
-                <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
                   <span>{WORKFLOW_MODAL_STRINGS.interpolationTagsLabel}</span>
-                  <code className="bg-slate-950 px-2 py-0.5 rounded border border-slate-800 text-sky-400">
+                  <code className="bg-slate-950 px-2 py-0.5 rounded border border-slate-800 text-emerald-400">
                     {'{{GENERATED_PASSWORD}}'}
                   </code>
                   <code className="bg-slate-950 px-2 py-0.5 rounded border border-slate-800 text-emerald-400">
@@ -628,7 +826,7 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
                     value={uriFormatter}
                     onChange={(e) => setUriFormatter(e.target.value)}
                     placeholder={WORKFLOW_MODAL_STRINGS.connUriPlaceholder}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white font-mono placeholder-slate-600 focus:outline-none focus:border-sky-500"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white font-mono placeholder-slate-600 focus:outline-none focus:border-emerald-500"
                   />
                 </div>
 
@@ -639,7 +837,7 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
                     value={envSnippetFormatter}
                     onChange={(e) => setEnvSnippetFormatter(e.target.value)}
                     placeholder={WORKFLOW_MODAL_STRINGS.envSnippetPlaceholder}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white font-mono placeholder-slate-600 focus:outline-none focus:border-sky-500"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-white font-mono placeholder-slate-600 focus:outline-none focus:border-emerald-500"
                   />
                 </div>
               </div>
@@ -656,7 +854,7 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
                       setJsonText(JSON.stringify(JSON.parse(jsonText), null, 2));
                     } catch {}
                   }}
-                  className="text-sky-400 hover:text-sky-300 text-[11px]"
+                  className="text-emerald-400 hover:text-emerald-300 text-xs"
                 >
                   {WORKFLOW_MODAL_STRINGS.formatJsonButton}
                 </button>
@@ -665,7 +863,7 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
                 rows={18}
                 value={jsonText}
                 onChange={(e) => setJsonText(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg p-4 text-emerald-400 font-mono text-xs focus:outline-none focus:border-sky-500 leading-relaxed"
+                className="w-full bg-slate-950 border border-slate-800 rounded-lg p-4 text-emerald-400 font-mono text-xs focus:outline-none focus:border-emerald-500 leading-relaxed"
               />
             </div>
           )}
@@ -685,7 +883,7 @@ export const WorkflowEditorModal: React.FC<WorkflowEditorModalProps> = ({
             type="button"
             onClick={handleSave}
             disabled={isSaving}
-            className="px-5 py-2 bg-sky-500 hover:bg-sky-400 text-slate-950 rounded-lg text-xs font-semibold flex items-center space-x-2 transition-all shadow-sm active:scale-95 disabled:opacity-50"
+            className="px-5 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-lg text-xs font-semibold flex items-center space-x-2 transition-all shadow-sm active:scale-95 disabled:opacity-50"
           >
             <Save className="w-4 h-4" />
             <span>

@@ -17,6 +17,7 @@ export interface ContainerMetricSnapshot {
 export interface PortBindingSpec {
   hostPort: number;
   containerPort: number;
+  protocol?: 'tcp' | 'udp';
 }
 
 export interface ImagePullProgress {
@@ -68,27 +69,42 @@ export class DockerService implements OnModuleInit {
     }
 
     const homeDir = os.homedir();
-    const macDockerSocket = path.join(homeDir, '.docker/run/docker.sock');
-    const standardSocket = '/var/run/docker.sock';
+    const socketCandidates = [
+      path.join(homeDir, '.docker/run/docker.sock'),
+      '/var/run/docker.sock',
+      path.join(homeDir, '.docker/desktop/docker.sock'),
+      path.join(homeDir, '.colima/default/docker.sock'),
+      path.join(homeDir, '.orbstack/run/docker.sock'),
+      path.join(homeDir, '.rd/docker.sock'),
+      ...(process.getuid ? [`/run/user/${process.getuid()}/docker.sock`] : []),
+    ];
 
-    if (fs.existsSync(macDockerSocket)) {
-      return new Docker({ socketPath: macDockerSocket });
-    }
-    if (fs.existsSync(standardSocket)) {
-      return new Docker({ socketPath: standardSocket });
+    for (const sock of socketCandidates) {
+      if (fs.existsSync(sock)) {
+        this.logger.log(`Using Docker socket: ${sock}`);
+        return new Docker({ socketPath: sock });
+      }
     }
     return new Docker(); // fallback to DOCKER_HOST env var
   }
 
   /**
-   * Ping Docker engine to check health
+   * Ping Docker engine to check health; re-probes Docker sockets if initially unreachable
+   * (handles cases where Docker Desktop / OrbStack / Colima started after backend boot).
    */
   async ping(): Promise<boolean> {
     try {
       await this.docker.ping();
       return true;
-    } catch (err) {
-      return false;
+    } catch {
+      this.docker = this.initDockerClient();
+      try {
+        await this.docker.ping();
+        await this.ensureNetwork();
+        return true;
+      } catch {
+        return false;
+      }
     }
   }
 
@@ -115,20 +131,43 @@ export class DockerService implements OnModuleInit {
   /**
    * Finds the first available free port on localhost starting at preferredPort
    */
-  async findAvailablePort(preferredPort: number): Promise<number> {
-    const isPortAvailable = (port: number): Promise<boolean> => {
+  async findAvailablePort(preferredPort: number, excludedPorts: number[] = []): Promise<number> {
+    const checkHostAvailable = (port: number, host: string): Promise<boolean> => {
       return new Promise((resolve) => {
         const server = net.createServer();
         server.once('error', () => resolve(false));
         server.once('listening', () => {
           server.close(() => resolve(true));
         });
-        server.listen(port, '0.0.0.0');
+        server.listen(port, host);
       });
     };
 
+    const dockerBoundPorts = new Set<number>();
+    try {
+      const containers = await this.docker.listContainers({ all: true });
+      for (const c of containers) {
+        if (c.Ports) {
+          for (const p of c.Ports) {
+            if (p.PublicPort) {
+              dockerBoundPorts.add(p.PublicPort);
+            }
+          }
+        }
+      }
+    } catch {
+      // Docker daemon may be offline; rely on socket probe below
+    }
+
+    const isPortAvailable = async (port: number): Promise<boolean> => {
+      if (dockerBoundPorts.has(port)) return false;
+      const ipv4Wildcard = await checkHostAvailable(port, '0.0.0.0');
+      if (!ipv4Wildcard) return false;
+      return checkHostAvailable(port, '127.0.0.1');
+    };
+
     let port = preferredPort;
-    while (!(await isPortAvailable(port))) {
+    while (excludedPorts.includes(port) || !(await isPortAvailable(port))) {
       port++;
       if (port > preferredPort + 50) {
         throw new Error(`Could not find an available port near ${preferredPort}`);
@@ -279,6 +318,7 @@ export class DockerService implements OnModuleInit {
     volumes?: Array<{ name: string; mountPath: string }>;
     cmd?: string[];
     aliases?: string[];
+    labels?: Record<string, string>;
   }): Promise<string> {
     await this.ensureNetwork();
     await this.pullImageIfNeeded(options.image);
@@ -298,7 +338,8 @@ export class DockerService implements OnModuleInit {
     }
 
     for (const m of mappings) {
-      const portKey = `${m.containerPort}/tcp`;
+      const proto = m.protocol === 'udp' ? 'udp' : 'tcp';
+      const portKey = `${m.containerPort}/${proto}`;
       exposedPorts[portKey] = {};
       // Bank-Grade Security: Enforce strict 127.0.0.1 binding to eliminate LAN exposure
       portBindings[portKey] = [{ HostIp: '127.0.0.1', HostPort: String(m.hostPort) }];
@@ -318,28 +359,68 @@ export class DockerService implements OnModuleInit {
 
     // Prepare DNS aliases for container on portgrid-net
     const dnsAliases = options.aliases ? Array.from(new Set([options.name, ...options.aliases])) : [options.name];
+    const securityOpts = os.platform() === 'linux' ? ['no-new-privileges:true'] : undefined;
 
-    const container = await this.docker.createContainer({
-      name: options.name,
-      Image: options.image,
-      Env: envArray,
-      Cmd: options.cmd,
-      ExposedPorts: exposedPorts,
-      HostConfig: {
-        PortBindings: portBindings,
-        Binds: binds,
-        NetworkMode: this.networkName,
-        RestartPolicy: { Name: 'unless-stopped' },
-        SecurityOpt: ['no-new-privileges:true'],
-      },
-      NetworkingConfig: {
-        EndpointsConfig: {
-          [this.networkName]: {
-            Aliases: dnsAliases,
+    let container: Docker.Container;
+    try {
+      container = await this.docker.createContainer({
+        name: options.name,
+        Image: options.image,
+        Env: envArray,
+        ...(options.cmd && options.cmd.length > 0 ? { Cmd: options.cmd } : {}),
+        ExposedPorts: exposedPorts,
+        Labels: {
+          'portgrid.managed': 'true',
+          ...(options.labels || {}),
+        },
+        HostConfig: {
+          PortBindings: portBindings,
+          Binds: binds,
+          NetworkMode: this.networkName,
+          RestartPolicy: { Name: 'unless-stopped' },
+          ...(securityOpts ? { SecurityOpt: securityOpts } : {}),
+        },
+        NetworkingConfig: {
+          EndpointsConfig: {
+            [this.networkName]: {
+              Aliases: dnsAliases,
+            },
           },
         },
-      },
-    });
+      });
+    } catch (createErr: any) {
+      if (createErr.message?.includes('already in use') || createErr.message?.includes('Conflict')) {
+        const fallbackName = `${options.name}-${Math.random().toString(36).substring(2, 6)}`;
+        this.logger.warn(`Container name conflict for ${options.name}, auto-resolving name to ${fallbackName}`);
+        container = await this.docker.createContainer({
+          name: fallbackName,
+          Image: options.image,
+          Env: envArray,
+          ...(options.cmd && options.cmd.length > 0 ? { Cmd: options.cmd } : {}),
+          ExposedPorts: exposedPorts,
+          Labels: {
+            'portgrid.managed': 'true',
+            ...(options.labels || {}),
+          },
+          HostConfig: {
+            PortBindings: portBindings,
+            Binds: binds,
+            NetworkMode: this.networkName,
+            RestartPolicy: { Name: 'unless-stopped' },
+            ...(securityOpts ? { SecurityOpt: securityOpts } : {}),
+          },
+          NetworkingConfig: {
+            EndpointsConfig: {
+              [this.networkName]: {
+                Aliases: [...dnsAliases, fallbackName],
+              },
+            },
+          },
+        });
+      } else {
+        throw createErr;
+      }
+    }
 
     await container.start();
     this.logger.log(`Started container: ${options.name} (${container.id.substring(0, 12)}) with aliases: [${dnsAliases.join(', ')}]`);
@@ -392,17 +473,157 @@ export class DockerService implements OnModuleInit {
   }
 
   /**
-   * Removes a container
+   * Inspects a single Docker container for detailed env, mounts, ports, and labels
+   */
+  async inspectContainer(containerIdOrName: string): Promise<Docker.ContainerInspectInfo | null> {
+    try {
+      const container = this.docker.getContainer(containerIdOrName);
+      return await container.inspect();
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Removes a container forcefully including any anonymous volumes
    */
   async removeContainer(containerIdOrName: string): Promise<void> {
     try {
       const container = this.docker.getContainer(containerIdOrName);
-      await container.remove({ force: true });
+      await container.stop({ t: 2 }).catch(() => {});
+      await container.remove({ force: true, v: true });
     } catch (err: any) {
-      if (!err.message?.includes('no such container')) {
+      if (!err.message?.includes('no such container') && !err.message?.includes('not found')) {
         this.logger.warn(`Failed to remove container ${containerIdOrName}: ${err.message}`);
       }
     }
+  }
+
+  /**
+   * Lists Docker persistent volumes
+   */
+  async listVolumes(): Promise<any[]> {
+    return new Promise((resolve) => {
+      this.docker.listVolumes({}, (err: any, data: any) => {
+        if (err) {
+          return resolve([]);
+        }
+        resolve(data?.Volumes || []);
+      });
+    });
+  }
+
+  /**
+   * Forcefully and completely purges all Docker resources belonging to a service:
+   * Engine container, UI companion container, any matching labeled or named containers,
+   * and all persistent volumes.
+   */
+  async purgeServiceDockerResources(params: {
+    serviceId: string;
+    engineContainerId?: string;
+    uiContainerId?: string;
+    engineContainerName?: string;
+    uiContainerName?: string;
+    volumes?: string[];
+  }): Promise<{ removedContainers: string[]; removedVolumes: string[] }> {
+    const removedContainers: string[] = [];
+    const removedVolumes: string[] = [];
+    const candidates = new Set<string>();
+
+    if (params.engineContainerId) candidates.add(params.engineContainerId);
+    if (params.uiContainerId) candidates.add(params.uiContainerId);
+    if (params.engineContainerName) candidates.add(params.engineContainerName);
+    if (params.uiContainerName) candidates.add(params.uiContainerName);
+
+    // 1. Scan Docker daemon for containers belonging strictly to this service ID
+    const suffixMatch = params.serviceId?.match(/-([a-f0-9]{6})$/i);
+    const uniqueSuffix = suffixMatch ? suffixMatch[1].toLowerCase() : '';
+    try {
+      const allContainers = await this.listContainers({ all: true });
+      for (const c of allContainers) {
+        const matchesLabel =
+          c.Labels &&
+          (c.Labels['portgrid.service.id'] === params.serviceId ||
+            c.Labels['portgrid.service'] === params.serviceId ||
+            c.Labels['portgrid.serviceId'] === params.serviceId);
+        const matchesName = c.Names?.some((n) => {
+          const cleanName = n.replace(/^\//, '').toLowerCase();
+          return (
+            cleanName.includes(params.serviceId.toLowerCase()) ||
+            (params.engineContainerName && cleanName === params.engineContainerName.toLowerCase()) ||
+            (params.uiContainerName && cleanName === params.uiContainerName.toLowerCase())
+          );
+        });
+        if (matchesLabel || matchesName) {
+          candidates.add(c.Id);
+        }
+      }
+    } catch (err: any) {
+      this.logger.warn(`Notice inspecting containers during purge: ${err.message}`);
+    }
+
+    // 2. Stop and force-remove all candidate containers with volume purge { force: true, v: true }
+    for (const target of candidates) {
+      if (!target || target.startsWith('dock-') || target.startsWith('portgrid-managed-mock')) {
+        continue;
+      }
+      try {
+        const container = this.docker.getContainer(target);
+        await container.stop({ t: 2 }).catch(() => {});
+        await container.remove({ force: true, v: true });
+        removedContainers.push(target);
+        this.logger.log(`Purged container: ${target}`);
+      } catch (err: any) {
+        if (!err.message?.includes('no such container') && !err.message?.includes('not found')) {
+          this.logger.warn(`Notice while removing container ${target}: ${err.message}`);
+        }
+      }
+    }
+
+    // 3. Brief cooldown for Docker daemon to release storage drivers and volume locks
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    // 4. Collect all volumes to purge
+    const volumeTargets = new Set<string>(params.volumes || []);
+    try {
+      const allVolumes = await this.listVolumes();
+      for (const vol of allVolumes) {
+        const volName = vol.Name || '';
+        if (
+          volName.includes(params.serviceId) ||
+          (uniqueSuffix && volName.toLowerCase().endsWith(`_${uniqueSuffix}`))
+        ) {
+          volumeTargets.add(volName);
+        }
+      }
+    } catch (err: any) {
+      this.logger.warn(`Notice listing volumes during purge: ${err.message}`);
+    }
+
+    // 5. Remove persistent volumes with retry
+    for (const volName of volumeTargets) {
+      if (!volName) continue;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          const vol = this.docker.getVolume(volName);
+          await vol.remove({ force: true } as any);
+          removedVolumes.push(volName);
+          this.logger.log(`Purged persistent volume: ${volName}`);
+          break;
+        } catch (err: any) {
+          if (err.message?.includes('no such volume') || err.message?.includes('not found')) {
+            break;
+          }
+          if (attempt < 3) {
+            await new Promise((resolve) => setTimeout(resolve, 250));
+          } else {
+            this.logger.warn(`Could not remove volume ${volName}: ${err.message}`);
+          }
+        }
+      }
+    }
+
+    return { removedContainers, removedVolumes };
   }
 
   /**
