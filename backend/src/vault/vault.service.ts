@@ -218,6 +218,17 @@ export class VaultService {
       .join('/');
   }
 
+  private requireExistingProject(workspaceId: string = 'personal', projectId?: string): { ws: string; proj: string } {
+    const ws = (workspaceId || 'personal').trim() || 'personal';
+    const proj = (projectId || '').trim();
+    if (!proj || !this.db.loadProjectById(proj, ws)) {
+      throw new BadRequestException(
+        `Project '${proj || '(none)'}' does not exist in workspace '${ws}'. Create and select a valid project first.`,
+      );
+    }
+    return { ws, proj };
+  }
+
   private normalizeKeyName(key: string): string {
     return key.trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_');
   }
@@ -254,8 +265,9 @@ export class VaultService {
   }
 
   listFolders(workspaceId: string = 'personal', projectId: string) {
-    const folders = this.db.loadVaultFolders(workspaceId, projectId);
-    const allSecrets = this.db.loadVaultSecrets(workspaceId, projectId, 'ALL');
+    const { ws, proj } = this.requireExistingProject(workspaceId, projectId);
+    const folders = this.db.loadVaultFolders(ws, proj);
+    const allSecrets = this.db.loadVaultSecrets(ws, proj, 'ALL');
     const exactCounts = new Map<string, number>();
     for (const s of allSecrets) {
       const f = s.folder || '';
@@ -291,11 +303,12 @@ export class VaultService {
     folderPath: string,
     opts?: { name?: string; sourceServiceId?: string | null; isAuto?: boolean },
   ) {
+    const { ws, proj } = this.requireExistingProject(workspaceId, projectId);
     const normalized = this.normalizeFolderPath(folderPath);
     if (!normalized) {
       throw new BadRequestException('Folder name/path cannot be empty');
     }
-    this.ensureFolderHierarchy(workspaceId, projectId, normalized, {
+    this.ensureFolderHierarchy(ws, proj, normalized, {
       sourceServiceId: opts?.sourceServiceId,
       isAuto: opts?.isAuto,
       leafName: opts?.name,
@@ -303,16 +316,17 @@ export class VaultService {
     return {
       success: true,
       path: normalized,
-      projectId,
+      projectId: proj,
     };
   }
 
   deleteFolder(workspaceId: string = 'personal', projectId: string, folderPath: string) {
+    const { ws, proj } = this.requireExistingProject(workspaceId, projectId);
     const normalized = this.normalizeFolderPath(folderPath);
     if (!normalized) {
       throw new BadRequestException('Cannot delete root vault');
     }
-    const result = this.db.deleteVaultFolder(workspaceId, projectId, normalized);
+    const result = this.db.deleteVaultFolder(ws, proj, normalized);
     return {
       success: result.deletedFolders > 0 || result.deletedSecrets > 0,
       path: normalized,
@@ -321,8 +335,9 @@ export class VaultService {
   }
 
   listSecrets(workspaceId: string = 'personal', projectId: string, folder?: string) {
+    const { ws, proj } = this.requireExistingProject(workspaceId, projectId);
     const filterFolder = folder === 'ALL' ? 'ALL' : folder !== undefined ? this.normalizeFolderPath(folder) : undefined;
-    const rows = this.db.loadVaultSecrets(workspaceId, projectId, filterFolder);
+    const rows = this.db.loadVaultSecrets(ws, proj, filterFolder);
     return rows.map((row) => {
       const f = row.folder || '';
       return {
@@ -342,11 +357,12 @@ export class VaultService {
   }
 
   revealSecret(workspaceId: string = 'personal', projectId: string, key: string, folder: string = '') {
+    const { ws, proj } = this.requireExistingProject(workspaceId, projectId);
     const cleanKey = this.normalizeKeyName(key);
     const cleanFolder = this.normalizeFolderPath(folder);
-    const row = this.db.loadVaultSecret(workspaceId, projectId, cleanKey, cleanFolder);
+    const row = this.db.loadVaultSecret(ws, proj, cleanKey, cleanFolder);
     if (!row) {
-      throw new NotFoundException(`Secret '${cleanKey}' not found in project '${projectId}'`);
+      throw new NotFoundException(`Secret '${cleanKey}' not found in project '${proj}'`);
     }
     return {
       key: row.keyName,
@@ -365,18 +381,19 @@ export class VaultService {
     folder: string = '',
     opts?: { sourceServiceId?: string | null; isAuto?: boolean },
   ) {
+    const { ws, proj } = this.requireExistingProject(workspaceId, projectId);
     const cleanKey = this.normalizeKeyName(key);
     const cleanFolder = this.normalizeFolderPath(folder);
     if (cleanFolder) {
-      this.ensureFolderHierarchy(workspaceId, projectId, cleanFolder, {
+      this.ensureFolderHierarchy(ws, proj, cleanFolder, {
         sourceServiceId: opts?.sourceServiceId,
         isAuto: opts?.isAuto,
       });
     }
     const encrypted = this.encrypt(plaintext);
     this.db.saveVaultSecret({
-      workspaceId,
-      projectId,
+      workspaceId: ws,
+      projectId: proj,
       folder: cleanFolder,
       keyName: cleanKey,
       encryptedValue: encrypted,
@@ -387,7 +404,7 @@ export class VaultService {
     return {
       success: true,
       key: cleanKey,
-      projectId,
+      projectId: proj,
       folder: cleanFolder,
       token: this.buildInterpolationToken(cleanKey, cleanFolder),
       ciphertext: encrypted,
@@ -402,9 +419,10 @@ export class VaultService {
     originalFolder: string = '',
     updates: { key?: string; value?: string; scope?: string; folder?: string },
   ) {
+    const { ws, proj } = this.requireExistingProject(workspaceId, projectId);
     const oldKey = this.normalizeKeyName(originalKey);
     const oldFolder = this.normalizeFolderPath(originalFolder);
-    const existing = this.db.loadVaultSecret(workspaceId, projectId, oldKey, oldFolder);
+    const existing = this.db.loadVaultSecret(ws, proj, oldKey, oldFolder);
     if (!existing) {
       throw new NotFoundException(`Secret '${oldKey}' not found in folder '${oldFolder || '/'}'`);
     }
@@ -419,16 +437,16 @@ export class VaultService {
         : existing.encryptedValue;
 
     if (nextFolder) {
-      this.ensureFolderHierarchy(workspaceId, projectId, nextFolder);
+      this.ensureFolderHierarchy(ws, proj, nextFolder);
     }
 
     if (nextKey !== oldKey || nextFolder !== oldFolder) {
-      this.db.deleteVaultSecret(workspaceId, projectId, oldKey, oldFolder);
+      this.db.deleteVaultSecret(ws, proj, oldKey, oldFolder);
     }
 
     this.db.saveVaultSecret({
-      workspaceId,
-      projectId,
+      workspaceId: ws,
+      projectId: proj,
       folder: nextFolder,
       keyName: nextKey,
       encryptedValue: nextEncrypted,
@@ -440,7 +458,7 @@ export class VaultService {
     return {
       success: true,
       key: nextKey,
-      projectId,
+      projectId: proj,
       folder: nextFolder,
       scope: nextScope,
       token: this.buildInterpolationToken(nextKey, nextFolder),
@@ -449,10 +467,11 @@ export class VaultService {
   }
 
   deleteSecret(workspaceId: string = 'personal', projectId: string, key: string, folder: string = '') {
+    const { ws, proj } = this.requireExistingProject(workspaceId, projectId);
     const cleanKey = this.normalizeKeyName(key);
     const cleanFolder = this.normalizeFolderPath(folder);
-    const existed = this.db.deleteVaultSecret(workspaceId, projectId, cleanKey, cleanFolder);
-    return { success: existed, key: cleanKey, folder: cleanFolder, projectId };
+    const existed = this.db.deleteVaultSecret(ws, proj, cleanKey, cleanFolder);
+    return { success: existed, key: cleanKey, folder: cleanFolder, projectId: proj };
   }
 
   /**
@@ -476,6 +495,7 @@ export class VaultService {
     uiEnv?: Record<string, string>;
     connectionStrings?: { uri?: string; jdbc?: string; envSnippet?: string };
   }) {
+    this.requireExistingProject(params.workspaceId, params.projectId);
     const folderPath = this.ensureFolderHierarchy(
       params.workspaceId,
       params.projectId,
@@ -587,12 +607,13 @@ export class VaultService {
     projectId: string,
     folder?: string,
   ): { filename: string; content: string; count: number; projectId: string; folder: string } {
+    const { ws, proj } = this.requireExistingProject(workspaceId, projectId);
     const filterFolder = folder && folder !== 'ALL' ? this.normalizeFolderPath(folder) : 'ALL';
-    const rows = this.db.loadVaultSecrets(workspaceId, projectId, filterFolder);
+    const rows = this.db.loadVaultSecrets(ws, proj, filterFolder);
 
     const lines: string[] = [
       `# PortGrid Project Vault Export`,
-      `# Project: ${projectId}`,
+      `# Project: ${proj}`,
       `# Scope: ${filterFolder === 'ALL' ? 'All Project Vault Folders' : filterFolder || 'Root (/)'}`,
       `# Exported At: ${new Date().toISOString()}`,
       '',
@@ -610,7 +631,7 @@ export class VaultService {
       lines.push(`${row.keyName}=${this.formatEnvValue(decrypted)}`);
     }
 
-    const safeProj = projectId.replace(/[^a-zA-Z0-9_-]/g, '-');
+    const safeProj = proj.replace(/[^a-zA-Z0-9_-]/g, '-');
     const safeFolder =
       filterFolder && filterFolder !== 'ALL'
         ? `-${filterFolder.replace(/\//g, '-')}`
@@ -620,7 +641,7 @@ export class VaultService {
       filename: `${safeProj}${safeFolder}.env`,
       content: `${lines.join('\n')}\n`,
       count: rows.length,
-      projectId,
+      projectId: proj,
       folder: filterFolder,
     };
   }

@@ -446,6 +446,14 @@ export const App: React.FC = () => {
     projectId?: string;
     workspaceId?: string;
   }): Promise<InstalledServiceInstance | null> => {
+    const resolvedProjectId = options.projectId?.trim() || activeProjectObj?.id || '';
+    const matchedProject = projects.find((p) => p.id === resolvedProjectId);
+    if (!resolvedProjectId || !matchedProject) {
+      const msg = 'Project is required. Create and select a project before deploying resources.';
+      showToast(msg);
+      throw new Error(msg);
+    }
+
     setInstallingId(options.blueprintId);
     const targetWs = options.workspaceId || currentWorkspaceId || 'personal';
     try {
@@ -454,6 +462,8 @@ export const App: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...options,
+          projectId: matchedProject.id,
+          projectName: matchedProject.name,
           workspaceId: targetWs,
         }),
       });
@@ -523,6 +533,10 @@ export const App: React.FC = () => {
   };
 
   const handleUninstall = async (serviceId: string, removeVolumes: boolean) => {
+    if (!activeProjectObj) {
+      alert('Select an active project first before removing services.');
+      return;
+    }
     setIsUninstalling(true);
     try {
       const res = await fetch(`/api/services/${serviceId}?removeVolumes=${removeVolumes}&force=true`, {
@@ -550,6 +564,10 @@ export const App: React.FC = () => {
   };
 
   const handleStop = async (serviceId: string) => {
+    if (!activeProjectObj) {
+      alert('Select an active project first before stopping services.');
+      return;
+    }
     try {
       const res = await fetch(`/api/services/${serviceId}/stop`, { method: 'POST' });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || res.statusText);
@@ -562,6 +580,10 @@ export const App: React.FC = () => {
   };
 
   const handleStart = async (serviceId: string) => {
+    if (!activeProjectObj) {
+      alert('Select an active project first before starting services.');
+      return;
+    }
     try {
       const res = await fetch(`/api/services/${serviceId}/start`, { method: 'POST' });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || res.statusText);
@@ -777,7 +799,7 @@ export const App: React.FC = () => {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2.5">
-                    {projects.length > 0 && (
+                    {projects.length > 0 ? (
                       <div className="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs">
                         <FolderGit2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                         <span className="text-zinc-400">Target Project:</span>
@@ -793,6 +815,15 @@ export const App: React.FC = () => {
                           ))}
                         </select>
                       </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setWorkspaceTab('services')}
+                        className="px-3.5 py-2 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all"
+                      >
+                        <FolderGit2 className="w-3.5 h-3.5" />
+                        <span>Create Project First to Deploy</span>
+                      </button>
                     )}
 
                     <button

@@ -91,8 +91,8 @@ export const CodeEditorView: React.FC<CodeEditorViewProps> = ({
   useEffect(() => {
     if (activeProjectId && projects.some((p) => p.id === activeProjectId)) {
       setSelectedProjectId(activeProjectId);
-    } else if (!selectedProjectId && projects.length > 0) {
-      setSelectedProjectId(projects[0].id);
+    } else if (!projects.some((p) => p.id === selectedProjectId)) {
+      setSelectedProjectId(projects[0]?.id || '');
     }
   }, [activeProjectId, projects, selectedProjectId]);
 
@@ -102,12 +102,12 @@ export const CodeEditorView: React.FC<CodeEditorViewProps> = ({
   );
 
   const projectServices = useMemo(
-    () => services.filter((s) => (s.projectId || 'default-project') === selectedProjectId),
+    () => (selectedProjectId ? services.filter((s) => s.projectId === selectedProjectId) : []),
     [services, selectedProjectId],
   );
 
   const loadProjectManifests = useCallback(async () => {
-    if (!selectedProjectId) return;
+    if (!selectedProjectId || !projects.some((p) => p.id === selectedProjectId)) return;
     setIsLoading(true);
     try {
       const res = await fetch(
@@ -251,7 +251,10 @@ export const CodeEditorView: React.FC<CodeEditorViewProps> = ({
   };
 
   const handleCommit = async () => {
-    if (!selectedProjectId) return;
+    if (!selectedProjectId || !activeProject) {
+      if (onShowToast) onShowToast('Create and select a project before saving manifests.');
+      return;
+    }
     setIsSavingRevision(true);
     try {
       const res = await fetch(
@@ -275,7 +278,7 @@ export const CodeEditorView: React.FC<CodeEditorViewProps> = ({
   };
 
   const handleReset = async () => {
-    if (!selectedProjectId) return;
+    if (!selectedProjectId || !activeProject) return;
     try {
       const res = await fetch(
         `/api/projects/${encodeURIComponent(selectedProjectId)}/manifests/reset?workspaceId=${encodeURIComponent(workspaceId)}`,
@@ -298,7 +301,10 @@ export const CodeEditorView: React.FC<CodeEditorViewProps> = ({
   };
 
   const handleDeployManifest = async () => {
-    if (!selectedProjectId) return;
+    if (!selectedProjectId || !activeProject) {
+      if (onShowToast) onShowToast('Create and select a project before deploying manifests.');
+      return;
+    }
     if (selectedFile !== 'compose' && selectedFile !== 'k8s') {
       if (onShowToast) onShowToast('Switch to docker-compose.yml or k8s-deployment.yaml to deploy containers.');
       return;

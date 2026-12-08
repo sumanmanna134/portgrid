@@ -111,8 +111,8 @@ export const VaultManager: React.FC<VaultManagerProps> = ({
   useEffect(() => {
     if (activeProjectId && projects.some((p) => p.id === activeProjectId)) {
       setSelectedProjectId(activeProjectId);
-    } else if (!selectedProjectId && projects.length > 0) {
-      setSelectedProjectId(projects[0].id);
+    } else if (!projects.some((p) => p.id === selectedProjectId)) {
+      setSelectedProjectId(projects[0]?.id || '');
     }
   }, [activeProjectId, projects, selectedProjectId]);
 
@@ -122,7 +122,7 @@ export const VaultManager: React.FC<VaultManagerProps> = ({
   );
 
   const projectServices = useMemo(
-    () => services.filter((s) => (s.projectId || 'default-project') === selectedProjectId),
+    () => (selectedProjectId ? services.filter((s) => s.projectId === selectedProjectId) : []),
     [services, selectedProjectId],
   );
 
@@ -139,7 +139,7 @@ export const VaultManager: React.FC<VaultManagerProps> = ({
   }, []);
 
   const fetchVaultData = useCallback(async () => {
-    if (!selectedProjectId) {
+    if (!selectedProjectId || !projects.some((p) => p.id === selectedProjectId)) {
       setFolders([]);
       setSecrets([]);
       return;

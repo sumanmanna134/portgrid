@@ -362,18 +362,14 @@ export const InstallModal: React.FC<InstallModalProps> = ({
     setDeployedInstance(instanceResult);
   };
 
-  const resolveTargetProject = (): { projectId: string; projectName: string } => {
+  const resolveTargetProject = (): { projectId: string; projectName: string } | null => {
     const matched = projects.find((p) => p.id === selectedProjectId);
     if (matched) return { projectId: matched.id, projectName: matched.name };
-    const fallbackName = newQuickProjectName.trim() || 'project1';
-    const fallbackId =
-      fallbackName
-        .toLowerCase()
-        .replace(/[^a-z0-9_-]/g, '-')
-        .replace(/-+/g, '-')
-        .replace(/^-|-$/g, '') || 'project1';
-    return { projectId: fallbackId, projectName: fallbackName };
+    return null;
   };
+
+  const targetProject = resolveTargetProject();
+  const canDeploy = targetProject !== null && !isCreatingQuickProject;
 
   const handleCreateQuickProject = async () => {
     if (!newQuickProjectName.trim() || !onCreateProject) return;
@@ -424,7 +420,10 @@ export const InstallModal: React.FC<InstallModalProps> = ({
       });
     }
 
-    const { projectId, projectName } = resolveTargetProject();
+    if (!canDeploy || !targetProject) {
+      setDeployError('Project is required. Create and select an existing project before deploying.');
+      return;
+    }
 
     startDeploymentFlow({
       blueprintId: blueprint.id,
@@ -432,17 +431,20 @@ export const InstallModal: React.FC<InstallModalProps> = ({
       customEnginePort: customEnginePort ? parseInt(customEnginePort, 10) : undefined,
       customUiPort: customUiPort ? parseInt(customUiPort, 10) : undefined,
       customPorts: customPorts.length > 0 ? customPorts : undefined,
-      projectName,
-      projectId,
+      projectName: targetProject.projectName,
+      projectId: targetProject.projectId,
     });
   };
 
   const handleQuickDeploy = () => {
-    const { projectId, projectName } = resolveTargetProject();
+    if (!canDeploy || !targetProject) {
+      setDeployError('Project is required. Create and select an existing project before deploying.');
+      return;
+    }
     startDeploymentFlow({
       blueprintId: blueprint.id,
-      projectName,
-      projectId,
+      projectName: targetProject.projectName,
+      projectId: targetProject.projectId,
     });
   };
 
@@ -868,23 +870,30 @@ export const InstallModal: React.FC<InstallModalProps> = ({
                     ))}
                   </select>
                 ) : (
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={newQuickProjectName}
-                      onChange={(e) => setNewQuickProjectName(e.target.value)}
-                      placeholder="Enter new project name (e.g. project1)"
-                      className="flex-1 bg-black/40 border border-white/[0.08] hover:border-white/[0.14] rounded-lg px-4 py-2.5 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/20 text-xs transition-all font-mono"
-                    />
-                    {onCreateProject && isCreatingQuickProject && (
-                      <button
-                        type="button"
-                        onClick={handleCreateQuickProject}
-                        disabled={!newQuickProjectName.trim()}
-                        className="px-3.5 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-semibold text-xs shrink-0"
-                      >
-                        Create
-                      </button>
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={newQuickProjectName}
+                        onChange={(e) => setNewQuickProjectName(e.target.value)}
+                        placeholder="Enter new project name (e.g. my-app)"
+                        className="flex-1 bg-black/40 border border-white/[0.08] hover:border-white/[0.14] rounded-lg px-4 py-2.5 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/20 text-xs transition-all font-mono"
+                      />
+                      {onCreateProject && (isCreatingQuickProject || projects.length === 0) && (
+                        <button
+                          type="button"
+                          onClick={handleCreateQuickProject}
+                          disabled={!newQuickProjectName.trim()}
+                          className="px-3.5 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-semibold text-xs shrink-0"
+                        >
+                          Create
+                        </button>
+                      )}
+                    </div>
+                    {!canDeploy && (
+                      <p className="text-xs text-amber-300">
+                        Create and select a project first. Resources cannot be deployed without an active project.
+                      </p>
                     )}
                   </div>
                 )}
@@ -1000,14 +1009,14 @@ export const InstallModal: React.FC<InstallModalProps> = ({
               <div className="p-3 rounded-xl bg-white/[0.02] border border-white/[0.06] text-xs space-y-1.5 font-mono">
                 <div className="text-slate-400 flex items-center justify-between">
                   <span className="text-slate-500 font-sans">Docker Project Group:</span>
-                  <span className="text-emerald-400 font-semibold">
-                    {resolveTargetProject().projectId}
+                  <span className={targetProject ? 'text-emerald-400 font-semibold' : 'text-amber-300 font-semibold'}>
+                    {targetProject ? targetProject.projectId : '(select or create a project first)'}
                   </span>
                 </div>
                 <div className="text-slate-400 flex items-center justify-between">
                   <span className="text-slate-500 font-sans">Container Name:</span>
                   <span className="text-cyan-300 truncate max-w-[280px]">
-                    {resolveTargetProject().projectId}-{blueprint.id}-xxxxxx
+                    {targetProject ? `${targetProject.projectId}-${blueprint.id}-xxxxxx` : '(project required)'}
                   </span>
                 </div>
               </div>
@@ -1115,7 +1124,8 @@ export const InstallModal: React.FC<InstallModalProps> = ({
               <button
                 type="button"
                 onClick={handleQuickDeploy}
-                className="px-4 py-2 bg-white/[0.04] hover:bg-white/[0.08] text-slate-200 hover:text-white rounded-xl text-xs font-medium flex items-center gap-2 transition-all border border-white/[0.1] shadow-sm active:scale-95 whitespace-nowrap shrink-0"
+                disabled={!canDeploy}
+                className="px-4 py-2 bg-white/[0.04] hover:bg-white/[0.08] disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 hover:text-white rounded-xl text-xs font-medium flex items-center gap-2 transition-all border border-white/[0.1] shadow-sm active:scale-95 whitespace-nowrap shrink-0"
               >
                 <Server className="w-3.5 h-3.5 text-emerald-400" />
                 <span>{INSTALL_MODAL_STRINGS.useDefaultsButton}</span>
@@ -1132,7 +1142,8 @@ export const InstallModal: React.FC<InstallModalProps> = ({
                 <button
                   type="button"
                   onClick={handleSubmit}
-                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-xl text-xs flex items-center space-x-1.5 transition-all shadow-sm active:scale-95 whitespace-nowrap shrink-0"
+                  disabled={!canDeploy}
+                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-semibold rounded-xl text-xs flex items-center space-x-1.5 transition-all shadow-sm active:scale-95 whitespace-nowrap shrink-0"
                 >
                   <span>{INSTALL_MODAL_STRINGS.deployContainerButton}</span>
                   <ArrowRight className="w-3.5 h-3.5" />

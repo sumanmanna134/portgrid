@@ -81,6 +81,7 @@ export class ServicesService {
       const ws = inst.workspaceId || 'personal';
       const projectId = inst.projectId;
       if (!projectId) continue;
+      if (!this.db.loadProjectById(projectId, ws)) continue;
       try {
         const existingFolders = this.vaultService.listFolders(ws, projectId);
         const alreadySynced = existingFolders.some(
@@ -261,8 +262,10 @@ export class ServicesService {
    */
   async getServiceEnv(id: string) {
     const instance = await this.getInstanceById(id);
-    const ws = instance.workspaceId || 'personal';
-    const projectId = instance.projectId || 'default-project';
+    const { ws, slug: projectId } = this.requireExistingProject(
+      instance.projectId,
+      instance.workspaceId,
+    );
     const folder = `services/${instance.id}`;
     const vaultRows = this.vaultService.listSecrets(ws, projectId, folder);
 
@@ -311,6 +314,15 @@ export class ServicesService {
         ? { blueprintId: optionsOrBlueprintId }
         : optionsOrBlueprintId;
 
+    const requestedProjectId =
+      options.projectId?.trim() ||
+      (options.projectName ? this.sanitizeProjectSlugStrict(options.projectName) : '');
+    const {
+      ws: targetWorkspaceId,
+      slug: targetProjectId,
+      project: existingProject,
+    } = this.requireExistingProject(requestedProjectId, options.workspaceId);
+
     // Use getOrCreateBlueprint so any service or custom archetype will deploy without error
     const blueprint = this.catalogService.getOrCreateBlueprint(
       options.blueprintId,
@@ -326,23 +338,9 @@ export class ServicesService {
         .replace(/^-|-$/g, '') || 'default';
     };
 
-    const targetProjectName = options.projectName?.trim() || options.projectId?.trim() || 'default-project';
-    const targetProjectId = sanitizeDockerSlug(options.projectId || options.projectName || 'default-project');
-    const targetWorkspaceId = options.workspaceId || 'personal';
+    const targetProjectName = existingProject.name || options.projectName?.trim() || targetProjectId;
     const projectSlug = targetProjectId;
     const serviceSlug = sanitizeDockerSlug(blueprint.id || blueprint.name || 'service');
-
-    // Ensure the project exists in SQLite projects table
-    const existingProject = this.db.loadProjectById(targetProjectId, targetWorkspaceId);
-    if (!existingProject) {
-      this.db.saveProject({
-        id: targetProjectId,
-        workspaceId: targetWorkspaceId,
-        name: targetProjectName,
-        description: `Local Docker project group (${projectSlug})`,
-        environment: 'development',
-      });
-    }
 
     const shortId = uuidv4().substring(0, 6);
     const instanceId = `${blueprint.id}-${shortId}`;
@@ -822,6 +820,7 @@ export class ServicesService {
     force: boolean = false,
   ): Promise<{ requiresApproval: boolean; ticket?: ApprovalTicket; message?: string } | { success: boolean; message: string }> {
     const instance = await this.getInstanceById(id);
+    this.requireExistingProject(instance.projectId, instance.workspaceId);
     const settings = this.governanceService.getSettings();
 
     // 1. Enforce Maker-Checker Dual-Control (Four-Eyes Principle)
@@ -945,6 +944,7 @@ export class ServicesService {
    */
   async start(id: string): Promise<InstalledServiceInstance> {
     const instance = await this.getInstanceById(id);
+    this.requireExistingProject(instance.projectId, instance.workspaceId);
     if (
       instance.engineContainerId &&
       !instance.engineContainerId.startsWith('dock-') &&
@@ -985,6 +985,7 @@ export class ServicesService {
    */
   async stop(id: string): Promise<InstalledServiceInstance> {
     const instance = await this.getInstanceById(id);
+    this.requireExistingProject(instance.projectId, instance.workspaceId);
     if (
       instance.engineContainerId &&
       !instance.engineContainerId.startsWith('dock-') &&
@@ -1060,24 +1061,12 @@ export class ServicesService {
     projectName?: string;
   }): Promise<{ success: boolean; deployedCount: number; instances: InstalledServiceInstance[] }> {
     const deployed: InstalledServiceInstance[] = [];
-    const targetWorkspaceId = stack?.workspaceId || 'personal';
-
-    let targetProjectName = stack?.projectName;
-    let targetProjectId = stack?.projectId;
-    if (!targetProjectName) {
-      const hasPayment = stack?.nodes?.some((n: any) => n.archetype === 'payment-api' || n.archetype === 'kong');
-      const hasAi = stack?.nodes?.some((n: any) => n.archetype === 'ai-engine' || n.archetype === 'milvus');
-      if (hasPayment) {
-        targetProjectName = 'Fintech High-Frequency Core';
-        targetProjectId = 'fintech-core';
-      } else if (hasAi) {
-        targetProjectName = 'AI Multi-Agent Mesh';
-        targetProjectId = 'ai-mesh';
-      } else {
-        targetProjectName = 'Enterprise Microservices Backbone';
-        targetProjectId = 'enterprise-backbone';
-      }
-    }
+    const {
+      ws: targetWorkspaceId,
+      slug: targetProjectId,
+      project: existingProject,
+    } = this.requireExistingProject(stack?.projectId, stack?.workspaceId);
+    const targetProjectName = existingProject.name;
 
     const mapArchetype = (arch: string): string => {
       const a = (arch || '').toLowerCase();
@@ -1122,9 +1111,9 @@ export class ServicesService {
   }
 
   async startProject(projectId: string, workspaceId?: string): Promise<{ success: boolean; count: number }> {
-    const slug = this.sanitizeProjectSlug(projectId);
-    const list = await this.getAllInstances(workspaceId);
-    const targetServices = list.filter((s) => this.sanitizeProjectSlug(s.projectId || 'default-project') === slug);
+    const { slug, ws } = this.requireExistingProject(projectId, workspaceId);
+    const list = await this.getAllInstances(ws);
+    const targetServices = list.filter((s) => this.sanitizeProjectSlugStrict(s.projectId || '') === slug);
     for (const s of targetServices) {
       if (s.status !== 'RUNNING') {
         await this.start(s.id);
@@ -1134,9 +1123,9 @@ export class ServicesService {
   }
 
   async stopProject(projectId: string, workspaceId?: string): Promise<{ success: boolean; count: number }> {
-    const slug = this.sanitizeProjectSlug(projectId);
-    const list = await this.getAllInstances(workspaceId);
-    const targetServices = list.filter((s) => this.sanitizeProjectSlug(s.projectId || 'default-project') === slug);
+    const { slug, ws } = this.requireExistingProject(projectId, workspaceId);
+    const list = await this.getAllInstances(ws);
+    const targetServices = list.filter((s) => this.sanitizeProjectSlugStrict(s.projectId || '') === slug);
     for (const s of targetServices) {
       if (s.status === 'RUNNING') {
         await this.stop(s.id);
@@ -1151,11 +1140,9 @@ export class ServicesService {
     removeVolumes: boolean = true,
     force: boolean = true,
   ): Promise<{ success: boolean; count: number; deletedServiceIds: string[]; message: string }> {
-    const slug = this.sanitizeProjectSlug(projectId);
-    const ws = workspaceId || 'personal';
-    const existingProject = this.db.loadProjectById(slug, ws);
+    const { slug, ws, project: existingProject } = this.requireExistingProject(projectId, workspaceId);
     const allInstances = await this.getAllInstances(ws);
-    const targetServices = allInstances.filter((s) => this.sanitizeProjectSlug(s.projectId || 'default-project') === slug);
+    const targetServices = allInstances.filter((s) => this.sanitizeProjectSlugStrict(s.projectId || '') === slug);
 
     this.logger.log(`Deleting project enclave "${slug}" with ${targetServices.length} member services...`);
 
@@ -1233,12 +1220,34 @@ export class ServicesService {
   // FIRST-CLASS PROJECTS MANAGEMENT
   // =========================================================================
 
-  private sanitizeProjectSlug(str: string): string {
+  private sanitizeProjectSlugStrict(str: string): string {
     return (str || '')
       .toLowerCase()
       .replace(/[^a-z0-9_-]/g, '-')
       .replace(/-+/g, '-')
-      .replace(/^-|-$/g, '') || 'default-project';
+      .replace(/^-|-$/g, '');
+  }
+
+  private sanitizeProjectSlug(str: string): string {
+    return this.sanitizeProjectSlugStrict(str) || 'default-project';
+  }
+
+  private requireExistingProject(projectId?: string, workspaceId?: string) {
+    const ws = (workspaceId || 'personal').trim() || 'personal';
+    const raw = (projectId || '').trim();
+    const slug = this.sanitizeProjectSlugStrict(raw);
+    if (!raw || !slug) {
+      throw new BadRequestException(
+        'Project is required. Create and select an active project before deploying or operating on resources.',
+      );
+    }
+    const existing = this.db.loadProjectById(slug, ws);
+    if (!existing) {
+      throw new BadRequestException(
+        `Project '${slug}' does not exist in workspace '${ws}'. Create the project first before deploying or operating on resources.`,
+      );
+    }
+    return { ws, slug, project: existing };
   }
 
   async listProjects(workspaceId: string = 'personal') {
@@ -1262,33 +1271,9 @@ export class ServicesService {
       });
     }
 
-    // Backfill any projects implied by existing installed services
     for (const svc of allInstances) {
-      const pId = this.sanitizeProjectSlug(svc.projectId || svc.projectName || 'default-project');
-      const pName = svc.projectName || pId;
-      if (!projectMap.has(pId)) {
-        const now = svc.createdAt || new Date().toISOString();
-        this.db.saveProject({
-          id: pId,
-          workspaceId: ws,
-          name: pName,
-          description: `Docker compose project group (${pId})`,
-          environment: 'development',
-          createdAt: now,
-        });
-        projectMap.set(pId, {
-          id: pId,
-          name: pName,
-          description: `Docker compose project group (${pId})`,
-          environment: 'development',
-          workspaceId: ws,
-          dockerGroupName: pId,
-          createdAt: now,
-          updatedAt: now,
-          servicesCount: 0,
-          runningCount: 0,
-        });
-      }
+      const pId = this.sanitizeProjectSlugStrict(svc.projectId || '');
+      if (!pId || !projectMap.has(pId)) continue;
       const proj = projectMap.get(pId)!;
       proj.servicesCount += 1;
       if (svc.status === 'RUNNING') proj.runningCount += 1;
@@ -1579,17 +1564,10 @@ PROJECT_ENVIRONMENT=${project.environment || 'development'}
   }
 
   async getProjectManifests(projectId: string, workspaceId: string = 'personal') {
-    const ws = workspaceId || 'personal';
-    const slug = this.sanitizeProjectSlug(projectId);
-    const project = this.db.loadProjectById(slug, ws) || {
-      id: slug,
-      name: projectId,
-      environment: 'development',
-      workspaceId: ws,
-    };
+    const { ws, slug, project } = this.requireExistingProject(projectId, workspaceId);
 
     const allServices = await this.getAllInstances(ws);
-    const projectServices = allServices.filter((s) => this.sanitizeProjectSlug(s.projectId || 'default-project') === slug);
+    const projectServices = allServices.filter((s) => this.sanitizeProjectSlugStrict(s.projectId || '') === slug);
     const vaultSecrets = this.vaultService.listSecrets(ws, slug);
 
     const baseline = this.synthesizeProjectManifests(project, projectServices, vaultSecrets);
@@ -1620,8 +1598,7 @@ PROJECT_ENVIRONMENT=${project.environment || 'development'}
     fileType: string,
     content: string,
   ) {
-    const ws = workspaceId || 'personal';
-    const slug = this.sanitizeProjectSlug(projectId);
+    const { ws, slug } = this.requireExistingProject(projectId, workspaceId);
     if (!['k8s', 'compose', 'hcl', 'vault'].includes(fileType)) {
       throw new BadRequestException(`Unsupported manifest type: ${fileType}`);
     }
@@ -1639,8 +1616,7 @@ PROJECT_ENVIRONMENT=${project.environment || 'development'}
     workspaceId: string = 'personal',
     fileType?: string,
   ) {
-    const ws = workspaceId || 'personal';
-    const slug = this.sanitizeProjectSlug(projectId);
+    const { ws, slug } = this.requireExistingProject(projectId, workspaceId);
     this.db.deleteProjectManifests(ws, slug, fileType);
     return this.getProjectManifests(slug, ws);
   }
@@ -1651,8 +1627,7 @@ PROJECT_ENVIRONMENT=${project.environment || 'development'}
     fileType: 'compose' | 'k8s' = 'compose',
     content?: string,
   ) {
-    const ws = workspaceId || 'personal';
-    const slug = this.sanitizeProjectSlug(projectId);
+    const { ws, slug } = this.requireExistingProject(projectId, workspaceId);
     const manifests = await this.getProjectManifests(slug, ws);
     const text = content || manifests.saved[fileType] || manifests.baseline[fileType];
 
@@ -1682,23 +1657,10 @@ PROJECT_ENVIRONMENT=${project.environment || 'development'}
       envVars?: Record<string, string>;
     },
   ) {
-    const ws = workspaceId || 'personal';
-    const slug = this.sanitizeProjectSlug(projectId);
+    const { ws, slug } = this.requireExistingProject(projectId, workspaceId);
     const files = Array.isArray(payload?.files) ? payload.files : [];
     if (files.length === 0) {
       throw new BadRequestException('No compose files provided for deployment.');
-    }
-
-    // Ensure project record exists in SQLite
-    const existingProject = this.db.loadProjectById(slug, ws);
-    if (!existingProject) {
-      this.db.saveProject({
-        id: slug,
-        workspaceId: ws,
-        name: projectId.trim() || slug,
-        description: `Deployed from compose folder (${payload.folderName || 'compose'})`,
-        environment: 'development',
-      });
     }
 
     // Parse & merge services across all compose files in folder deterministically
@@ -1754,21 +1716,8 @@ PROJECT_ENVIRONMENT=${project.environment || 'development'}
       secretFiles?: Record<string, string>;
     },
   ) {
-    const ws = workspaceId || 'personal';
-    const slug = this.sanitizeProjectSlug(projectId);
-
-    // Ensure project record exists in SQLite
-    const existingProject = this.db.loadProjectById(slug, ws);
-    const projectName = existingProject?.name || projectId.trim() || slug;
-    if (!existingProject) {
-      this.db.saveProject({
-        id: slug,
-        workspaceId: ws,
-        name: projectName,
-        description: `Compose project (${payload.folderName || slug})`,
-        environment: 'development',
-      });
-    }
+    const { ws, slug, project: existingProject } = this.requireExistingProject(projectId, workspaceId);
+    const projectName = existingProject.name;
 
     if (Array.isArray(payload.files) && payload.files.length > 0) {
       const combinedManifest = payload.files
@@ -1995,10 +1944,9 @@ PROJECT_ENVIRONMENT=${project.environment || 'development'}
    * Cleans up PortGrid records for a compose project after `compose down`
    */
   async unsyncComposeProject(projectId: string, workspaceId: string = 'personal') {
-    const ws = workspaceId || 'personal';
-    const slug = this.sanitizeProjectSlug(projectId);
+    const { ws, slug } = this.requireExistingProject(projectId, workspaceId);
     const toRemove = Array.from(this.instances.values()).filter(
-      (s) => (s.workspaceId || 'personal') === ws && this.sanitizeProjectSlug(s.projectId || '') === slug,
+      (s) => (s.workspaceId || 'personal') === ws && this.sanitizeProjectSlugStrict(s.projectId || '') === slug,
     );
 
     for (const svc of toRemove) {
@@ -2028,16 +1976,11 @@ PROJECT_ENVIRONMENT=${project.environment || 'development'}
     }>,
     source: string,
   ) {
-    const project = this.db.loadProjectById(slug, ws) || {
-      id: slug,
-      name: slug,
-      environment: 'development',
-      workspaceId: ws,
-    };
+    const { project } = this.requireExistingProject(slug, ws);
 
     const allServices = await this.getAllInstances(ws);
     const existingInProject = allServices.filter(
-      (s) => this.sanitizeProjectSlug(s.projectId || 'default-project') === slug,
+      (s) => this.sanitizeProjectSlugStrict(s.projectId || '') === slug,
     );
 
     const deployed: InstalledServiceInstance[] = [];

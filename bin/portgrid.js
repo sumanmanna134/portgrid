@@ -19,7 +19,7 @@ const http = require('http');
 const https = require('https');
 const net = require('net');
 
-let CLI_VERSION = '1.2.6-beta.3';
+let CLI_VERSION = '1.2.6-beta.4';
 try {
   const pkgPath = path.join(__dirname, '..', 'package.json');
   if (fs.existsSync(pkgPath)) {
@@ -696,55 +696,116 @@ async function renderStatus(options = {}) {
 
   const ctx = loadCliContext(options);
 
+  if (!options.allProjects && !ctx.projectId) {
+    if (isJson) {
+      console.log(
+        JSON.stringify(
+          {
+            error: 'No active project configured',
+            context: ctx,
+            orchestrator: orchestratorInfo || { status: 'UNKNOWN' },
+            services: [],
+          },
+          null,
+          2,
+        ),
+      );
+      process.exit(1);
+    }
+    printBanner();
+    console.log(`${colors.bold}GCP-STYLE ACTIVE PROJECT CONTEXT:${colors.reset}\n`);
+    console.log(`  Active Project:  ${colors.red}(not set)${colors.reset}`);
+    console.log(`  Workspace:       ${ctx.workspaceId}`);
+    console.log(`  Orchestrator:    ${orchestratorInfo ? `${colors.green}[${orchestratorInfo.status}]${colors.reset}` : `${colors.yellow}[UNKNOWN]${colors.reset}`}\n`);
+    die(
+      `No active project configured. Create or select a project first:\n  portgrid project create <name>\n  portgrid config set project <project-id>`,
+    );
+  }
+
   // 2. Fetch Services from live PortGrid API (works for both Docker and local dev)
   let apiServices = null;
   let apiOnline = false;
+  let projectExistsError = null;
   try {
-    const projectQuery = !options.allProjects && ctx.projectId
-      ? `&projectId=${encodeURIComponent(ctx.projectId)}`
-      : '';
-    const res = await apiRequest(
-      'GET',
-      `/api/services?workspaceId=${encodeURIComponent(ctx.workspaceId)}${projectQuery}`,
-      null,
-      {
-        bind: options.bind || DEFAULT_BIND,
-        port: options.port,
-        timeout: 2500,
-      },
-    );
-    if (res.status === 200 && Array.isArray(res.data)) {
-      apiServices = res.data;
-      apiOnline = true;
+    if (!options.allProjects && ctx.projectId) {
+      const projRes = await apiRequest(
+        'GET',
+        `/api/projects?workspaceId=${encodeURIComponent(ctx.workspaceId)}`,
+        null,
+        {
+          bind: options.bind || DEFAULT_BIND,
+          port: options.port,
+          timeout: 2500,
+        },
+      );
+      if (projRes.status === 200 && Array.isArray(projRes.data)) {
+        const slug = sanitizeSlug(ctx.projectId);
+        const matchedProj = projRes.data.find((p) => p.id === slug);
+        if (!matchedProj) {
+          projectExistsError = `Active project '${slug}' does not exist in workspace '${ctx.workspaceId}'. Create it first with 'portgrid project create ${ctx.projectId}'.`;
+        }
+      }
+    }
+
+    if (!projectExistsError) {
+      const projectQuery = !options.allProjects && ctx.projectId
+        ? `&projectId=${encodeURIComponent(sanitizeSlug(ctx.projectId))}`
+        : '';
+      const res = await apiRequest(
+        'GET',
+        `/api/services?workspaceId=${encodeURIComponent(ctx.workspaceId)}${projectQuery}`,
+        null,
+        {
+          bind: options.bind || DEFAULT_BIND,
+          port: options.port,
+          timeout: 2500,
+        },
+      );
+      if (res.status === 200 && Array.isArray(res.data)) {
+        apiServices = res.data;
+        apiOnline = true;
+      }
     }
   } catch (_) {}
 
-  // 3. Fallback: inspect raw docker containers with portgrid labels/names
-  const rawDockerContainers = [];
-  const dockerList = execDocker([
-    'ps',
-    '-a',
-    '--filter', 'label=portgrid.managed=true',
-    '--format', '{{.ID}}|{{.Names}}|{{.Status}}|{{.Ports}}|{{.Image}}|{{.Label "com.docker.compose.project"}}',
-  ]);
+  if (projectExistsError) {
+    if (isJson) {
+      console.log(JSON.stringify({ error: projectExistsError, context: ctx, services: [] }, null, 2));
+      process.exit(1);
+    }
+    die(projectExistsError);
+  }
 
-  if (dockerList.status === 0 && dockerList.stdout.trim()) {
-    const lines = dockerList.stdout.trim().split('\n');
-    for (const line of lines) {
-      const [cid, name, status, ports, image, proj] = line.split('|');
-      if (name !== DEFAULT_CONTAINER) {
-        if (!options.allProjects && ctx.projectId && proj && proj !== sanitizeSlug(ctx.projectId)) {
-          continue;
+  // 3. Fallback: inspect raw docker containers strictly matching active project
+  const rawDockerContainers = [];
+  if (!apiOnline && (options.allProjects || ctx.projectId)) {
+    const dockerList = execDocker([
+      'ps',
+      '-a',
+      '--filter', 'label=portgrid.managed=true',
+      '--format', '{{.ID}}|{{.Names}}|{{.Status}}|{{.Ports}}|{{.Image}}|{{.Label "com.docker.compose.project"}}',
+    ]);
+
+    if (dockerList.status === 0 && dockerList.stdout.trim()) {
+      const lines = dockerList.stdout.trim().split('\n');
+      for (const line of lines) {
+        const [cid, name, status, ports, image, proj] = line.split('|');
+        if (name !== DEFAULT_CONTAINER) {
+          if (!options.allProjects) {
+            if (!ctx.projectId || proj !== sanitizeSlug(ctx.projectId)) {
+              continue;
+            }
+          }
+          rawDockerContainers.push({
+            containerId: cid,
+            name: name,
+            status: status.startsWith('Up') ? 'RUNNING' : 'STOPPED',
+            rawStatus: status,
+            ports: ports,
+            image: image,
+            projectId: proj || '-',
+          });
         }
-        rawDockerContainers.push({
-          containerId: cid,
-          name: name,
-          status: status.startsWith('Up') ? 'RUNNING' : 'STOPPED',
-          rawStatus: status,
-          ports: ports,
-          image: image,
-          projectId: proj || '-',
-        });
       }
     }
   }
@@ -923,6 +984,70 @@ async function cmdCatalog(options = {}) {
 }
 
 /**
+ * Verifies an active project is configured AND actually exists on PortGrid before any resource operation.
+ */
+async function requireValidProject(options = {}) {
+  const ctx = loadCliContext(options);
+  if (!ctx.projectId) {
+    die(
+      `No active project configured. Create or select a project first:\n  portgrid project create <name>\n  portgrid config set project <project-id> (or pass --project <id>).`,
+    );
+  }
+
+  const projectSlug = sanitizeSlug(ctx.projectId);
+  const ok = await ensureApiOnline(options);
+  if (!ok) {
+    process.exit(1);
+  }
+
+  try {
+    const projRes = await apiRequest(
+      'GET',
+      `/api/projects?workspaceId=${encodeURIComponent(ctx.workspaceId)}`,
+      null,
+      options,
+    );
+    if (projRes.status !== 200 || !Array.isArray(projRes.data)) {
+      die(`Could not verify projects in workspace '${ctx.workspaceId}' (HTTP ${projRes.status}).`);
+    }
+    const project = projRes.data.find((p) => p.id === projectSlug);
+    if (!project) {
+      die(
+        `Project '${projectSlug}' does not exist in workspace '${ctx.workspaceId}'.\nCreate it first with: portgrid project create ${ctx.projectId}\nOr list existing projects: portgrid project list`,
+      );
+    }
+    return { ctx, projectSlug, project };
+  } catch (err) {
+    die(`Failed to verify project '${projectSlug}': ${err.message}`);
+  }
+}
+
+async function resolveProjectService(serviceQuery, ctx, projectSlug, options = {}) {
+  const listRes = await apiRequest(
+    'GET',
+    `/api/services?workspaceId=${encodeURIComponent(ctx.workspaceId)}&projectId=${encodeURIComponent(projectSlug)}`,
+    null,
+    options,
+  );
+  const projectServices = Array.isArray(listRes.data) ? listRes.data : [];
+  const q = String(serviceQuery || '').toLowerCase().trim();
+  const matched = projectServices.find(
+    (s) =>
+      s.id.toLowerCase() === q ||
+      s.name.toLowerCase() === q ||
+      s.blueprintId.toLowerCase() === q ||
+      s.engineContainerName?.toLowerCase() === q ||
+      s.id.toLowerCase().startsWith(q),
+  );
+  if (!matched) {
+    die(
+      `Service '${serviceQuery}' does not exist in active project '${projectSlug}'. Verify with 'portgrid ps' or switch project first.`,
+    );
+  }
+  return matched;
+}
+
+/**
  * Command: deploy / install <blueprintId>
  */
 async function cmdDeploy(blueprintInput, options = {}) {
@@ -945,26 +1070,17 @@ async function cmdDeploy(blueprintInput, options = {}) {
   }
 
   const blueprintId = normalizeBlueprintId(blueprintInput);
-  const ctx = loadCliContext(options);
-  if (!ctx.projectId) {
-    die(
-      `No active project configured. Set your project first with 'portgrid config set project <project-id>' or pass '--project <id>'.`,
-    );
-  }
-
-  printBanner();
-  log(
-    `Initiating deployment for blueprint: ${colors.bold}${colors.cyan}${blueprintId}${colors.reset} into project '${colors.cyan}${ctx.projectId}${colors.reset}'...`,
-  );
 
   if (!isDockerRunning()) {
     die(`Docker daemon is not active. Please start Docker engine and retry.`);
   }
 
-  const ok = await ensureApiOnline(options);
-  if (!ok) {
-    process.exit(1);
-  }
+  const { ctx, projectSlug, project } = await requireValidProject(options);
+
+  printBanner();
+  log(
+    `Initiating deployment for blueprint: ${colors.bold}${colors.cyan}${blueprintId}${colors.reset} into project '${colors.cyan}${projectSlug}${colors.reset}'...`,
+  );
 
   // 2. Call Service Install API
   log(`Submitting blueprint provisioning request to orchestrator...`);
@@ -975,8 +1091,8 @@ async function cmdDeploy(blueprintInput, options = {}) {
       {
         blueprintId: blueprintId,
         workspaceId: ctx.workspaceId,
-        projectId: ctx.projectId,
-        projectName: options.name || ctx.projectId,
+        projectId: projectSlug,
+        projectName: project.name || projectSlug,
         source: 'cli-blueprint',
       },
       { ...options, timeout: 120000 },
@@ -1161,25 +1277,13 @@ async function cmdDeployCompose(targetPathInput, options = {}) {
     die('Missing compose folder or file path. Example: portgrid ./deploy/compose up -d');
   }
 
-  const ctx = loadCliContext(options);
-  if (!ctx.projectId) {
-    die(
-      `No active project configured. Run 'portgrid config set project <project-id>' (or pass '--project <id>') before deploying.`,
-    );
-  }
-
   const composeCtx = collectComposeContext(targetPathInput, options);
 
   if (!isDockerRunning()) {
     die(`Docker daemon is not active. Please start Docker Desktop / Engine and retry.`);
   }
 
-  const ok = await ensureApiOnline(options);
-  if (!ok) {
-    process.exit(1);
-  }
-
-  const projectSlug = sanitizeSlug(ctx.projectId);
+  const { ctx, projectSlug } = await requireValidProject(options);
   if (!options.json) {
     printBanner();
     log(`Target Project:   ${colors.cyan}${colors.bold}${projectSlug}${colors.reset} (Workspace: ${ctx.workspaceId})`);
@@ -1291,12 +1395,8 @@ async function cmdDeployCompose(targetPathInput, options = {}) {
  * Command: <compose_folder> down
  */
 async function cmdDownCompose(targetPathInput, options = {}) {
-  const ctx = loadCliContext(options);
-  if (!ctx.projectId) {
-    die(`No active project configured. Run 'portgrid config set project <project-id>' first.`);
-  }
+  const { ctx, projectSlug } = await requireValidProject(options);
   const composeCtx = collectComposeContext(targetPathInput, options);
-  const projectSlug = sanitizeSlug(ctx.projectId);
 
   const dockerArgs = ['compose', '-p', projectSlug];
   if (composeCtx.primaryEnvFile) {
@@ -1343,6 +1443,24 @@ async function cmdConfig(subcommand = 'list', keyArg = null, valueArg = null, op
     if (k === 'project' || k === 'project-id' || k === 'projectid') {
       const cleanProject = sanitizeSlug(valueArg);
       const ws = options.workspace || loadCliContext(options).workspaceId || 'personal';
+      try {
+        const res = await apiRequest(
+          'GET',
+          `/api/projects?workspaceId=${encodeURIComponent(ws)}`,
+          null,
+          { ...options, timeout: 2500 },
+        );
+        if (res.status === 200 && Array.isArray(res.data)) {
+          const found = res.data.find((p) => p.id === cleanProject);
+          if (!found) {
+            die(
+              `Project '${cleanProject}' does not exist in workspace '${ws}'. Create it first with: portgrid project create ${valueArg}`,
+            );
+          }
+        }
+      } catch (_) {
+        warn(`Orchestrator API is offline — saved '${cleanProject}' locally, but resource commands will require it to exist on the orchestrator.`);
+      }
       const { targetPath } = saveCliContext({ projectId: cleanProject, workspaceId: ws }, Boolean(options.local));
       success(`Active project set to '${colors.cyan}${cleanProject}${colors.reset}' (workspace: ${ws})`);
       info(`Saved to ${targetPath}`);
@@ -1473,17 +1591,11 @@ async function cmdProject(subcommand = 'list', targetArg = null, options = {}) {
  * Command: env <service-id> (project-specific service environment viewer)
  */
 async function cmdServiceEnv(serviceQuery, options = {}) {
-  const ctx = loadCliContext(options);
-  if (!ctx.projectId) {
-    die(`No active project configured. Run 'portgrid config set project <project-id>' first.`);
-  }
-
-  const ok = await ensureApiOnline(options);
-  if (!ok) process.exit(1);
+  const { ctx, projectSlug } = await requireValidProject(options);
 
   const listRes = await apiRequest(
     'GET',
-    `/api/services?workspaceId=${encodeURIComponent(ctx.workspaceId)}&projectId=${encodeURIComponent(ctx.projectId)}`,
+    `/api/services?workspaceId=${encodeURIComponent(ctx.workspaceId)}&projectId=${encodeURIComponent(projectSlug)}`,
     null,
     options,
   );
@@ -1491,11 +1603,11 @@ async function cmdServiceEnv(serviceQuery, options = {}) {
 
   if (!serviceQuery) {
     if (projectServices.length === 0) {
-      warn(`No services deployed in project '${ctx.projectId}'.`);
+      warn(`No services deployed in project '${projectSlug}'.`);
       return;
     }
     printBanner();
-    console.log(`${colors.bold}SERVICES IN PROJECT '${ctx.projectId}':${colors.reset}\n`);
+    console.log(`${colors.bold}SERVICES IN PROJECT '${projectSlug}':${colors.reset}\n`);
     for (const s of projectServices) {
       console.log(`  - ${colors.cyan}${s.id}${colors.reset} (${s.name}) -> inspect: ${colors.dim}portgrid env ${s.id}${colors.reset}`);
     }
@@ -1503,21 +1615,7 @@ async function cmdServiceEnv(serviceQuery, options = {}) {
     return;
   }
 
-  const q = serviceQuery.toLowerCase().trim();
-  const matched = projectServices.find(
-    (s) =>
-      s.id.toLowerCase() === q ||
-      s.name.toLowerCase() === q ||
-      s.blueprintId.toLowerCase() === q ||
-      s.engineContainerName?.toLowerCase() === q ||
-      s.id.toLowerCase().startsWith(q),
-  );
-
-  if (!matched) {
-    die(
-      `Service '${serviceQuery}' is not visible in active project '${ctx.projectId}'. Switch project first via 'portgrid config set project <other-project-id>'.`,
-    );
-  }
+  const matched = await resolveProjectService(serviceQuery, ctx, projectSlug, options);
 
   const envRes = await apiRequest('GET', `/api/services/${encodeURIComponent(matched.id)}/env`, null, options);
   if (envRes.status < 200 || envRes.status >= 300) {
@@ -1550,55 +1648,51 @@ async function cmdServiceEnv(serviceQuery, options = {}) {
 /**
  * Command: stop <service-id>
  */
-async function cmdStopService(serviceId) {
+async function cmdStopService(serviceId, options = {}) {
   if (!serviceId) {
     // If no argument, stop the orchestrator
     cmdDown();
     return;
   }
 
-  log(`Stopping service enclave: '${serviceId}'...`);
+  const { ctx, projectSlug } = await requireValidProject(options);
+  const matched = await resolveProjectService(serviceId, ctx, projectSlug, options);
+
+  log(`Stopping service enclave: '${matched.id}' in project '${projectSlug}'...`);
   try {
-    const res = await apiRequest('POST', `/api/services/${serviceId}/stop`, null, { timeout: 15000 });
-    if (res.status === 200) {
-      success(`Service '${serviceId}' stopped successfully.`);
+    const res = await apiRequest('POST', `/api/services/${encodeURIComponent(matched.id)}/stop`, null, { ...options, timeout: 15000 });
+    if (res.status >= 200 && res.status < 300) {
+      success(`Service '${matched.id}' stopped successfully.`);
       return;
     }
-  } catch (_) {}
-
-  // Fallback direct docker container stop
-  const fallback = execDocker(['stop', `portgrid-${serviceId}`]);
-  if (fallback.status === 0) {
-    success(`Container 'portgrid-${serviceId}' stopped.`);
-  } else {
-    warn(`Could not stop service '${serviceId}'. Verify ID with 'portgrid ps'.`);
+    die(`Failed to stop service '${matched.id}' (HTTP ${res.status}): ${res.data?.message || JSON.stringify(res.data)}`);
+  } catch (err) {
+    die(`Failed to stop service '${matched.id}': ${err.message}`);
   }
 }
 
 /**
  * Command: start <service-id>
  */
-async function cmdStartService(serviceId) {
+async function cmdStartService(serviceId, options = {}) {
   if (!serviceId) {
-    await cmdUp();
+    await cmdUp(options);
     return;
   }
 
-  log(`Starting service enclave: '${serviceId}'...`);
+  const { ctx, projectSlug } = await requireValidProject(options);
+  const matched = await resolveProjectService(serviceId, ctx, projectSlug, options);
+
+  log(`Starting service enclave: '${matched.id}' in project '${projectSlug}'...`);
   try {
-    const res = await apiRequest('POST', `/api/services/${serviceId}/start`, null, { timeout: 15000 });
-    if (res.status === 200) {
-      success(`Service '${serviceId}' started successfully.`);
+    const res = await apiRequest('POST', `/api/services/${encodeURIComponent(matched.id)}/start`, null, { ...options, timeout: 15000 });
+    if (res.status >= 200 && res.status < 300) {
+      success(`Service '${matched.id}' started successfully.`);
       return;
     }
-  } catch (_) {}
-
-  // Fallback direct docker container start
-  const fallback = execDocker(['start', `portgrid-${serviceId}`]);
-  if (fallback.status === 0) {
-    success(`Container 'portgrid-${serviceId}' started.`);
-  } else {
-    warn(`Could not start service '${serviceId}'. Verify ID with 'portgrid ps'.`);
+    die(`Failed to start service '${matched.id}' (HTTP ${res.status}): ${res.data?.message || JSON.stringify(res.data)}`);
+  } catch (err) {
+    die(`Failed to start service '${matched.id}': ${err.message}`);
   }
 }
 
@@ -1612,27 +1706,28 @@ async function cmdUninstallService(serviceId, options = {}) {
     return;
   }
 
+  const { ctx, projectSlug } = await requireValidProject(options);
+  const matched = await resolveProjectService(serviceId, ctx, projectSlug, options);
+
   const keepVolumes = options.keepVolumes === true;
-  log(`Uninstalling service '${serviceId}' (purge volumes: ${!keepVolumes})...`);
+  log(`Uninstalling service '${matched.id}' in project '${projectSlug}' (purge volumes: ${!keepVolumes})...`);
 
   try {
-    const res = await apiRequest('DELETE', `/api/services/${serviceId}?removeVolumes=${!keepVolumes}`, null, { timeout: 20000 });
-    if (res.status === 200) {
-      success(`Service '${serviceId}' uninstalled and purged successfully.`);
+    const res = await apiRequest('DELETE', `/api/services/${encodeURIComponent(matched.id)}?removeVolumes=${!keepVolumes}`, null, { ...options, timeout: 20000 });
+    if (res.status >= 200 && res.status < 300) {
+      success(`Service '${matched.id}' uninstalled and purged successfully.`);
       return;
     }
-  } catch (_) {}
-
-  // Fallback direct docker removal
-  execDocker(['stop', `portgrid-${serviceId}`]);
-  execDocker(['rm', '-f', `portgrid-${serviceId}`]);
-  success(`Service container 'portgrid-${serviceId}' removed.`);
+    die(`Failed to uninstall service '${matched.id}' (HTTP ${res.status}): ${res.data?.message || JSON.stringify(res.data)}`);
+  } catch (err) {
+    die(`Failed to uninstall service '${matched.id}': ${err.message}`);
+  }
 }
 
 /**
  * Command: logs [service-id]
  */
-function cmdLogs(serviceId, options = {}) {
+async function cmdLogs(serviceId, options = {}) {
   if (!isDockerRunning()) {
     die('Docker daemon is not running.');
   }
@@ -1649,20 +1744,11 @@ function cmdLogs(serviceId, options = {}) {
     return;
   }
 
-  // Find container matching serviceId
-  const psRes = execDocker([
-    'ps',
-    '-a',
-    '--filter', `name=${serviceId}`,
-    '--format', '{{.Names}}',
-  ]);
-
-  let targetContainer = null;
-  if (psRes.status === 0 && psRes.stdout.trim()) {
-    const names = psRes.stdout.trim().split('\n');
-    targetContainer = names[0];
-  } else {
-    targetContainer = `portgrid-${serviceId}`;
+  const { ctx, projectSlug } = await requireValidProject(options);
+  const matched = await resolveProjectService(serviceId, ctx, projectSlug, options);
+  const targetContainer = matched.engineContainerName || matched.engineContainerId;
+  if (!targetContainer) {
+    die(`Service '${matched.id}' has no active Docker container.`);
   }
 
   log(`Streaming logs for container '${targetContainer}'...`);
@@ -2307,7 +2393,7 @@ async function main() {
     case 'start':
       if (positional.length > 0) {
         // user ran "portgrid start <service-id>"
-        await cmdStartService(positional[0]);
+        await cmdStartService(positional[0], flags);
       } else {
         await cmdUp(flags);
       }
@@ -2319,7 +2405,7 @@ async function main() {
 
     case 'stop':
       if (positional.length > 0) {
-        await cmdStopService(positional[0]);
+        await cmdStopService(positional[0], flags);
       } else {
         cmdDown(flags);
       }
@@ -2352,7 +2438,7 @@ async function main() {
       break;
 
     case 'logs':
-      cmdLogs(positional[0] || null, flags);
+      await cmdLogs(positional[0] || null, flags);
       break;
 
     case 'audit':
