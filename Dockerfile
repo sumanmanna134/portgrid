@@ -5,7 +5,7 @@
 # ------------------------------------------------------------------------------
 # Stage 1: Build Frontend Dashboard
 # ------------------------------------------------------------------------------
-FROM node:24-alpine AS frontend-builder
+FROM --platform=$BUILDPLATFORM node:24-alpine AS frontend-builder
 WORKDIR /app/frontend
 
 COPY frontend/package*.json ./
@@ -17,7 +17,7 @@ RUN npm run build
 # ------------------------------------------------------------------------------
 # Stage 2: Build Backend Control Plane
 # ------------------------------------------------------------------------------
-FROM node:24-alpine AS backend-builder
+FROM --platform=$BUILDPLATFORM node:24-alpine AS backend-builder
 WORKDIR /app/backend
 
 COPY backend/package*.json ./
