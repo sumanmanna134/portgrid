@@ -19,7 +19,7 @@ const http = require('http');
 const https = require('https');
 const net = require('net');
 
-let CLI_VERSION = '1.2.6-beta';
+let CLI_VERSION = '1.2.6-beta.1';
 try {
   const pkgPath = path.join(__dirname, '..', 'package.json');
   if (fs.existsSync(pkgPath)) {
@@ -33,6 +33,7 @@ const DEFAULT_BIND = '127.0.0.1';
 const DEFAULT_VOLUME = 'portgrid_data';
 
 const ENV_IMAGES = {
+  beta: 'mannasuman134/postgrid:beta',
   dev: 'mannasuman134/postgrid:dev',
   qa: 'mannasuman134/postgrid:qa',
   prod: 'mannasuman134/postgrid:latest',
@@ -50,7 +51,12 @@ function getPersistedEnvironment() {
   return null;
 }
 
+function getDefaultChannelForCli() {
+  return String(CLI_VERSION || '').toLowerCase().includes('beta') ? 'beta' : 'prod';
+}
+
 function resolveTargetEnvironment(options = {}) {
+  if (options.beta) return 'beta';
   if (options.dev) return 'dev';
   if (options.qa) return 'qa';
   if (options.prod) return 'prod';
@@ -62,7 +68,7 @@ function resolveTargetEnvironment(options = {}) {
     const raw = String(process.env.PORTGRID_ENV).toLowerCase().trim();
     if (ENV_IMAGES[raw]) return raw;
   }
-  return getPersistedEnvironment() || 'prod';
+  return getPersistedEnvironment() || getDefaultChannelForCli();
 }
 
 function resolveTargetImage(options = {}) {
@@ -162,7 +168,8 @@ function printHelp() {
   console.log(`  --workspace <id>             Target workspace ID (default: personal)`);
   console.log(`  -d, --detach                 Deploy compose stack in detached mode`);
   console.log(`  --local                      Save project binding to ./.portgrid/config.json in repo`);
-  console.log(`  --env <dev|qa|prod>          Target deployment environment (default: prod)`);
+  console.log(`  --env <beta|dev|qa|prod>     Target deployment environment (beta CLI defaults to beta)`);
+  console.log(`  --beta                       Shortcut for --env beta (image: mannasuman134/postgrid:beta)`);
   console.log(`  --port, --ui-port <number>   Host port for PortGrid UI/API (auto-detects 4000/3000)`);
   console.log(`  --bind <address>             Loopback binding interface (default: 127.0.0.1)`);
   console.log(`  --json                       Format command output as structured JSON`);
@@ -1862,7 +1869,7 @@ function cmdEnv(targetEnv = null) {
   if (targetEnv) {
     const normalized = targetEnv.toLowerCase().trim();
     if (!ENV_IMAGES[normalized]) {
-      die(`Invalid environment '${targetEnv}'. Supported values: dev, qa, prod.`);
+      die(`Invalid environment '${targetEnv}'. Supported values: beta, dev, qa, prod.`);
     }
     try {
       fs.writeFileSync(envFile, normalized, 'utf8');
@@ -1880,10 +1887,12 @@ function cmdEnv(targetEnv = null) {
   console.log(`  Environment:         ${colors.bold}${colors.cyan}${current.toUpperCase()}${colors.reset}`);
   console.log(`  Container Image:     ${colors.cyan}${ENV_IMAGES[current] || DEFAULT_IMAGE}${colors.reset}`);
   console.log(`\nAvailable Environments:`);
+  console.log(`  - ${colors.cyan}beta${colors.reset} : mannasuman134/postgrid:beta`);
   console.log(`  - ${colors.cyan}dev${colors.reset}  : mannasuman134/postgrid:dev`);
   console.log(`  - ${colors.cyan}qa${colors.reset}   : mannasuman134/postgrid:qa`);
   console.log(`  - ${colors.cyan}prod${colors.reset} : mannasuman134/postgrid:latest`);
   console.log(`\nTo switch default environment:`);
+  console.log(`  $ portgrid env beta`);
   console.log(`  $ portgrid env dev`);
   console.log(`  $ portgrid env qa`);
   console.log(`  $ portgrid env prod\n`);
@@ -1922,19 +1931,29 @@ async function cmdUp(options = {}) {
   const masterKey = getOrCreateMasterKey(configDir, envFile);
   info(`Cryptographic master key loaded (FIPS 140-2 AES-256 vault).`);
 
-  // Check if container already exists
-  const inspectRes = execDocker(['ps', '-a', '--filter', `name=^/${DEFAULT_CONTAINER}$`, '--format', '{{.Status}}']);
-  const exists = inspectRes.status === 0 && Boolean(inspectRes.stdout.trim());
-  const isRunning = exists && inspectRes.stdout.trim().startsWith('Up');
+  // Check if container already exists (and ensure its image tag matches targetImage)
+  const inspectRes = execDocker(['ps', '-a', '--filter', `name=^/${DEFAULT_CONTAINER}$`, '--format', '{{.Status}}|{{.Image}}']);
+  const rawInspect = inspectRes.status === 0 ? inspectRes.stdout.trim().split('\n')[0] : '';
+  const [rawStatus = '', existingImage = ''] = rawInspect ? rawInspect.split('|') : [];
+  let exists = Boolean(rawStatus);
+  const isRunning = exists && rawStatus.startsWith('Up');
+  const imageMatches = !existingImage || existingImage === targetImage;
+
+  if (exists && !imageMatches) {
+    info(`Existing '${DEFAULT_CONTAINER}' container runs '${existingImage}', switching to '${targetImage}'...`);
+    execDocker(['stop', DEFAULT_CONTAINER]);
+    execDocker(['rm', '-f', DEFAULT_CONTAINER]);
+    exists = false;
+  }
 
   if (exists && isRunning) {
-    success(`PortGrid is already running at http://${targetBind}:${targetPort}`);
+    success(`PortGrid is already running (${targetImage}) at http://${targetBind}:${targetPort}`);
     if (autoOpen) openBrowser(`http://${targetBind}:${targetPort}`);
     return;
   }
 
   if (exists && !isRunning) {
-    info(`Existing PortGrid container found stopped. Starting...`);
+    info(`Existing PortGrid container found stopped (${targetImage}). Starting...`);
     const startRes = execDocker(['start', DEFAULT_CONTAINER]);
     if (startRes.status === 0) {
       info(`Awaiting service readiness probe...`);
@@ -2215,6 +2234,9 @@ async function main() {
       flags.exportJson = args[++i];
     } else if (arg === '--env' && args[i + 1]) {
       flags.env = args[++i];
+    } else if (arg === '--beta') {
+      flags.beta = true;
+      flags.env = 'beta';
     } else if (arg === '--dev') {
       flags.env = 'dev';
     } else if (arg === '--qa') {
@@ -2266,7 +2288,7 @@ async function main() {
     case 'env':
     case 'environment': {
       const arg0 = (positional[0] || '').toLowerCase();
-      if (['dev', 'qa', 'prod', 'production'].includes(arg0)) {
+      if (['beta', 'dev', 'qa', 'prod', 'production'].includes(arg0)) {
         cmdEnv(positional[0]);
       } else if (positional[0]) {
         await cmdServiceEnv(positional[0], flags);
