@@ -19,7 +19,7 @@ const http = require('http');
 const https = require('https');
 const net = require('net');
 
-let CLI_VERSION = '1.2.6-beta.1';
+let CLI_VERSION = '1.2.6-beta.2';
 try {
   const pkgPath = path.join(__dirname, '..', 'package.json');
   if (fs.existsSync(pkgPath)) {

@@ -2,9 +2,16 @@ import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/commo
 import * as path from 'path';
 import * as fs from 'fs';
 
-// Node 24 Native SQLite DatabaseSync
-// @ts-ignore
-const { DatabaseSync } = require('node:sqlite');
+// Node 22.13+ / Node 24+ Native SQLite DatabaseSync
+let DatabaseSync: any;
+try {
+  // @ts-ignore
+  ({ DatabaseSync } = require('node:sqlite'));
+} catch (err: any) {
+  throw new Error(
+    `Built-in 'node:sqlite' is unavailable on Node.js ${process.version}. Upgrade to Node.js 22.13+ or Node.js 24 LTS (Windows: 'winget install OpenJS.NodeJS.LTS' or 'nvm install 24 && nvm use 24'), or run the PortGrid Docker image (node:24-alpine). Original error: ${err?.message || err}`,
+  );
+}
 
 const resolveDataDir = (): string => {
   if (process.env.DATA_DIR) return process.env.DATA_DIR;
